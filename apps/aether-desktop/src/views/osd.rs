@@ -1,0 +1,725 @@
+//! Unified OSD & Sensors Studio view (locked v9 layout).
+
+use aether_core::{OsdPaletteId, OsdPosition};
+use aether_ui_kit::{
+    DragReorderList, MONO_FONT, PaletteTokens, RADIUS_CONTROL, RADIUS_PILL, btn_primary,
+    btn_secondary, card, color_pill, matte_input, matte_slider, pill_tab, rounded_dropdown,
+    rounded_switch, section_kicker, seg_btn, segmented_bar, subtle_card,
+};
+use iced::border::Radius;
+use iced::widget::{button, column, container, row, scrollable, text};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
+
+use crate::state::{AetherApp, InspectorTab, Message, OsdLayoutPreset, OsdScene};
+
+fn palette_colors(p: OsdPaletteId) -> (&'static str, Color, Color, Color, Color) {
+    match p {
+        OsdPaletteId::Aether => (
+            "Aether",
+            Color::from_rgb8(0x60, 0xA5, 0xFA),
+            Color::from_rgb8(0xF8, 0xFA, 0xFC),
+            Color::from_rgb8(0x4A, 0xDE, 0x80),
+            Color::from_rgba8(0x0A, 0x0D, 0x14, 0.78),
+        ),
+        OsdPaletteId::ClassicRtss => (
+            "Classic RTSS",
+            Color::from_rgb8(0xFF, 0x9F, 0x43),
+            Color::from_rgb8(0xFD, 0xE0, 0x47),
+            Color::from_rgb8(0x38, 0xBD, 0xF8),
+            Color::from_rgba8(0x09, 0x09, 0x0B, 0.78),
+        ),
+        OsdPaletteId::Monochrome => (
+            "Monochrome",
+            Color::from_rgb8(0x94, 0xA3, 0xB8),
+            Color::WHITE,
+            Color::WHITE,
+            Color::from_rgba8(0x09, 0x09, 0x0B, 0.76),
+        ),
+        OsdPaletteId::Tactical => (
+            "Tactical",
+            Color::from_rgb8(0x34, 0xD3, 0x99),
+            Color::from_rgb8(0xEC, 0xFD, 0xF5),
+            Color::from_rgb8(0x4A, 0xDE, 0x80),
+            Color::from_rgba8(0x05, 0x0C, 0x0A, 0.80),
+        ),
+        OsdPaletteId::AmberPro => (
+            "Amber Pro",
+            Color::from_rgb8(0xFB, 0xBF, 0x24),
+            Color::from_rgb8(0xFE, 0xF3, 0xC7),
+            Color::from_rgb8(0xFB, 0x92, 0x3C),
+            Color::from_rgba8(0x12, 0x0F, 0x0A, 0.80),
+        ),
+    }
+}
+
+pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
+    let header = row![
+        column![
+            text("OSD & Sensors").size(24).color(t.text_primary),
+            text("Toggle hardware sensors by device, drag to arrange overlay rows, and style your live in-game HUD.")
+                .size(13)
+                .color(t.text_secondary),
+        ]
+        .spacing(4)
+        .width(Length::Fill),
+        btn_primary("+ Add sensors", Message::OpenAddSensorsModal, t),
+    ]
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+
+    // Live Preview
+    let (pal_name, grp_col, val_col, fps_col, bg_col) = palette_colors(app.config.osd.palette);
+    let _ = pal_name;
+    let scene_bg = match app.osd_scene {
+        OsdScene::Dark => Color::from_rgb8(0x0B, 0x10, 0x1C),
+        OsdScene::Bright => Color::from_rgb8(0x7D, 0xB4, 0xF6),
+    };
+    let pos_label = match app.config.osd.position {
+        OsdPosition::TopRight => "Top Right",
+        OsdPosition::BottomLeft => "Bottom Left",
+        OsdPosition::BottomRight => "Bottom Right",
+        _ => "Top Left",
+    };
+    let pos_options = ["Top Left", "Top Right", "Bottom Left", "Bottom Right"];
+
+    let gpu = app.snapshot.gpus.first();
+    let temp = gpu.map(|g| g.temperature_c).unwrap_or(61.0);
+    let util = gpu.map(|g| g.utilization_pct).unwrap_or(84.0);
+    let clk = gpu.map(|g| g.core_clock_mhz).unwrap_or(1749);
+    let pwr = gpu.map(|g| g.power_watts).unwrap_or(232.0);
+    let vram = gpu.map(|g| g.vram_used_mb).unwrap_or(8420);
+    let cpu_t = app.snapshot.cpu.package_temp_c.unwrap_or(58.0);
+    let fps = if app.snapshot.frames.fps > 0.0 {
+        app.snapshot.frames.fps
+    } else {
+        141.0
+    };
+
+    let osd_box_content: Element<'a, Message> = match app.osd_layout {
+        OsdLayoutPreset::FpsOnly => text(format!("{fps:.0} FPS"))
+            .size(16)
+            .font(MONO_FONT)
+            .color(fps_col)
+            .into(),
+        OsdLayoutPreset::TopBar => row![
+            text("GPU0").size(12).font(MONO_FONT).color(grp_col),
+            text(format!("{temp:.0} C  {util:.0}%  {clk} MHz  {pwr:.0} W"))
+                .size(12)
+                .font(MONO_FONT)
+                .color(val_col),
+            text("MEM").size(12).font(MONO_FONT).color(grp_col),
+            text(format!("{vram} MB"))
+                .size(12)
+                .font(MONO_FONT)
+                .color(val_col),
+            text("CPU").size(12).font(MONO_FONT).color(grp_col),
+            text(format!("{cpu_t:.0} C"))
+                .size(12)
+                .font(MONO_FONT)
+                .color(val_col),
+            text(format!("{fps:.0} FPS"))
+                .size(12)
+                .font(MONO_FONT)
+                .color(fps_col),
+        ]
+        .spacing(12)
+        .into(),
+        _ => column(
+            app.config
+                .osd
+                .groups
+                .iter()
+                .map(|g| {
+                    let (vals, col) = match g.id.as_str() {
+                        "gpu0" => (
+                            format!("{temp:.0} C   {util:.0}%   {clk} MHz   {pwr:.0} W"),
+                            val_col,
+                        ),
+                        "vram" => (format!("{vram} MB"), val_col),
+                        "cpu" => (format!("{cpu_t:.0} C"), val_col),
+                        "perf" => (format!("{fps:.0} FPS   7.1 ms"), fps_col),
+                        _ => (format!("{} metrics", g.metrics.len()), val_col),
+                    };
+                    row![
+                        container(text(&g.label).size(12).font(MONO_FONT).color(grp_col))
+                            .width(Length::Fixed(52.0)),
+                        text(vals).size(12).font(MONO_FONT).color(col),
+                    ]
+                    .spacing(8)
+                    .into()
+                })
+                .collect::<Vec<Element<'a, Message>>>(),
+        )
+        .spacing(4)
+        .into(),
+    };
+
+    let osd_opacity = (app.config.osd.opacity_pct as f32) / 100.0;
+    let fill_color = Color {
+        a: osd_opacity,
+        ..bg_col
+    };
+    let osd_box = container(osd_box_content)
+        .padding(app.config.osd.padding_px as u16)
+        .style(move |_| container::Style {
+            background: app
+                .config
+                .osd
+                .show_background
+                .then_some(Background::Color(fill_color)),
+            border: Border {
+                color: Color::from_rgba(1.0, 1.0, 1.0, 0.14),
+                width: if app.config.osd.show_background {
+                    1.0
+                } else {
+                    0.0
+                },
+                radius: Radius::from(app.config.osd.border_radius_px as f32),
+            },
+            ..Default::default()
+        });
+
+    let (align_x, align_y) = match app.config.osd.position {
+        OsdPosition::TopRight => (Alignment::End, Alignment::Start),
+        OsdPosition::BottomLeft => (Alignment::Start, Alignment::End),
+        OsdPosition::BottomRight => (Alignment::End, Alignment::End),
+        _ => (Alignment::Start, Alignment::Start),
+    };
+
+    let viewport = container(osd_box)
+        .width(Length::Fill)
+        .height(Length::Fixed(196.0))
+        .padding(20)
+        .align_x(align_x)
+        .align_y(align_y)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(scene_bg)),
+            border: Border {
+                color: t.border_card,
+                width: 1.0,
+                radius: Radius::from(10.0),
+            },
+            ..Default::default()
+        });
+
+    let palette_strip = row![
+        text("OSD Theme:").size(12).color(t.text_muted),
+        pill_tab(
+            "Aether",
+            app.config.osd.palette == OsdPaletteId::Aether,
+            Message::SetOsdPalette(OsdPaletteId::Aether),
+            t
+        ),
+        pill_tab(
+            "Classic RTSS",
+            app.config.osd.palette == OsdPaletteId::ClassicRtss,
+            Message::SetOsdPalette(OsdPaletteId::ClassicRtss),
+            t
+        ),
+        pill_tab(
+            "Monochrome",
+            app.config.osd.palette == OsdPaletteId::Monochrome,
+            Message::SetOsdPalette(OsdPaletteId::Monochrome),
+            t
+        ),
+        pill_tab(
+            "Tactical",
+            app.config.osd.palette == OsdPaletteId::Tactical,
+            Message::SetOsdPalette(OsdPaletteId::Tactical),
+            t
+        ),
+        pill_tab(
+            "Amber Pro",
+            app.config.osd.palette == OsdPaletteId::AmberPro,
+            Message::SetOsdPalette(OsdPaletteId::AmberPro),
+            t
+        ),
+        container(text("")).width(Length::Fill),
+        text(format!("{} active", app.active_sensor_count()))
+            .size(12)
+            .font(MONO_FONT)
+            .color(t.text_secondary),
+    ]
+    .spacing(6)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+
+    let preview_card = card(
+        column![
+            row![
+                section_kicker("Live Preview", t),
+                segmented_bar(
+                    vec![
+                        seg_btn(
+                            "Compact",
+                            app.osd_layout == OsdLayoutPreset::Compact,
+                            Message::SetOsdLayout(OsdLayoutPreset::Compact),
+                            t
+                        ),
+                        seg_btn(
+                            "Top Bar",
+                            app.osd_layout == OsdLayoutPreset::TopBar,
+                            Message::SetOsdLayout(OsdLayoutPreset::TopBar),
+                            t
+                        ),
+                        seg_btn(
+                            "Bench + Graph",
+                            app.osd_layout == OsdLayoutPreset::BenchGraph,
+                            Message::SetOsdLayout(OsdLayoutPreset::BenchGraph),
+                            t
+                        ),
+                        seg_btn(
+                            "FPS Only",
+                            app.osd_layout == OsdLayoutPreset::FpsOnly,
+                            Message::SetOsdLayout(OsdLayoutPreset::FpsOnly),
+                            t
+                        ),
+                    ],
+                    t,
+                ),
+                container(text("")).width(Length::Fill),
+                rounded_dropdown(
+                    pos_options,
+                    Some(pos_label),
+                    |s| Message::SetOsdPosition(s.to_string()),
+                    t
+                ),
+                segmented_bar(
+                    vec![
+                        seg_btn(
+                            "Dark Scene",
+                            app.osd_scene == OsdScene::Dark,
+                            Message::SetOsdScene(OsdScene::Dark),
+                            t
+                        ),
+                        seg_btn(
+                            "Bright Scene",
+                            app.osd_scene == OsdScene::Bright,
+                            Message::SetOsdScene(OsdScene::Bright),
+                            t
+                        ),
+                    ],
+                    t,
+                ),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            viewport,
+            palette_strip,
+        ]
+        .spacing(12)
+        .width(Length::Fill),
+        t,
+    )
+    .width(Length::Fill);
+
+    // Bottom Left: Hardware Sensors by Device Tree
+    let cats = [
+        ("gpu0", "GPU 0 · GeForce RTX 3090"),
+        ("vram", "Memory & VRAM"),
+        ("cpu", "CPU · Ryzen 9 7950X"),
+        ("perf", "Performance · PresentMon"),
+        ("sys", "System & Network"),
+    ];
+    let q = app.sensor_search.to_ascii_lowercase();
+    let mut tree_rows: Vec<Element<'a, Message>> = Vec::new();
+    for (cat_id, cat_title) in cats {
+        if app.sensor_filter != "all"
+            && app.sensor_filter != "active"
+            && app.sensor_filter != cat_id
+        {
+            continue;
+        }
+        let items: Vec<_> = app
+            .sensors
+            .iter()
+            .filter(|s| s.cat_id == cat_id)
+            .filter(|s| app.sensor_filter != "active" || s.in_osd)
+            .filter(|s| q.is_empty() || s.name.to_ascii_lowercase().contains(&q))
+            .collect();
+        if items.is_empty() && !q.is_empty() {
+            continue;
+        }
+        let collapsed = app.collapsed_cats.iter().any(|c| c == cat_id);
+        let arrow = if collapsed { ">" } else { "v" };
+        tree_rows.push(
+            button(
+                row![
+                    text(arrow).size(11).font(MONO_FONT).color(t.text_muted),
+                    text(cat_title).size(12).color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    text(format!("{} sensors", items.len()))
+                        .size(11)
+                        .color(t.text_muted),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+            )
+            .width(Length::Fill)
+            .padding(Padding::from([8, 12]))
+            .on_press(Message::ToggleCategoryCollapse(cat_id.into()))
+            .style(move |_, status| button::Style {
+                background: Some(Background::Color(match status {
+                    button::Status::Hovered => t.bg_hover,
+                    _ => t.bg_card_subtle,
+                })),
+                border: Border {
+                    radius: Radius::from(RADIUS_CONTROL),
+                    ..Default::default()
+                },
+                text_color: t.text_primary,
+                ..Default::default()
+            })
+            .into(),
+        );
+        if !collapsed {
+            for s in items {
+                let selected = s.id == app.selected_sensor_id;
+                let id_sel = s.id.clone();
+                let id_tog = s.id.clone();
+                tree_rows.push(
+                    button(
+                        row![
+                            text(&s.name).size(12).color(if selected {
+                                t.text_primary
+                            } else {
+                                t.text_secondary
+                            }),
+                            text(&s.source).size(10).font(MONO_FONT).color(t.text_muted),
+                            container(text("")).width(Length::Fill),
+                            rounded_switch(s.in_osd, Message::ToggleSensorOsd(id_tog), t),
+                        ]
+                        .spacing(8)
+                        .align_y(Alignment::Center)
+                        .width(Length::Fill),
+                    )
+                    .width(Length::Fill)
+                    .padding(Padding::from([6, 14]))
+                    .on_press(Message::SelectSensor(id_sel))
+                    .style(move |_, status| button::Style {
+                        background: Some(Background::Color(if selected {
+                            t.bg_active_row
+                        } else if matches!(status, button::Status::Hovered) {
+                            t.bg_hover
+                        } else {
+                            Color::TRANSPARENT
+                        })),
+                        border: Border {
+                            radius: Radius::from(6.0),
+                            ..Default::default()
+                        },
+                        text_color: t.text_primary,
+                        ..Default::default()
+                    })
+                    .into(),
+                );
+            }
+        }
+    }
+
+    let sensor_card = card(
+        column![
+            row![
+                section_kicker("Hardware Sensors by Device", t),
+                container(text("")).width(Length::Fill),
+                btn_secondary("Expand all", Message::ExpandAllCategories, t),
+                btn_secondary("Collapse all", Message::CollapseAllCategories, t),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            matte_input(
+                "Filter sensors (GPU 0, VRAM, CPU, FPS)...",
+                &app.sensor_search,
+                Message::SetSensorSearch,
+                t
+            ),
+            row![
+                pill_tab(
+                    "All",
+                    app.sensor_filter == "all",
+                    Message::SetSensorFilter("all".into()),
+                    t
+                ),
+                pill_tab(
+                    "Active",
+                    app.sensor_filter == "active",
+                    Message::SetSensorFilter("active".into()),
+                    t
+                ),
+                pill_tab(
+                    "GPU 0",
+                    app.sensor_filter == "gpu0",
+                    Message::SetSensorFilter("gpu0".into()),
+                    t
+                ),
+                pill_tab(
+                    "VRAM",
+                    app.sensor_filter == "vram",
+                    Message::SetSensorFilter("vram".into()),
+                    t
+                ),
+                pill_tab(
+                    "CPU",
+                    app.sensor_filter == "cpu",
+                    Message::SetSensorFilter("cpu".into()),
+                    t
+                ),
+                pill_tab(
+                    "FPS",
+                    app.sensor_filter == "perf",
+                    Message::SetSensorFilter("perf".into()),
+                    t
+                ),
+            ]
+            .spacing(5),
+            scrollable(column(tree_rows).spacing(4).width(Length::Fill))
+                .height(Length::Fixed(310.0)),
+        ]
+        .spacing(10)
+        .width(Length::Fill),
+        t,
+    )
+    .width(Length::FillPortion(7));
+
+    // Bottom Right: 3-Tab Inspector
+    let insp_tabs = segmented_bar(
+        vec![
+            seg_btn(
+                "Sensor",
+                app.inspector_tab == InspectorTab::Sensor,
+                Message::SetInspectorTab(InspectorTab::Sensor),
+                t,
+            ),
+            seg_btn(
+                "OSD Rows",
+                app.inspector_tab == InspectorTab::Rows,
+                Message::SetInspectorTab(InspectorTab::Rows),
+                t,
+            ),
+            seg_btn(
+                "Overlay Style",
+                app.inspector_tab == InspectorTab::Style,
+                Message::SetInspectorTab(InspectorTab::Style),
+                t,
+            ),
+        ],
+        t,
+    );
+
+    let insp_body: Element<'a, Message> = match app.inspector_tab {
+        InspectorTab::Sensor => {
+            let sel = app
+                .sensors
+                .iter()
+                .find(|s| s.id == app.selected_sensor_id)
+                .unwrap_or(&app.sensors[0]);
+            let modes = [
+                "Text Only",
+                "Text + Meter Bar",
+                "Sparkline Only",
+                "Text + Sparkline",
+            ];
+            column![
+                text(&sel.name).size(15).color(t.text_primary),
+                text(format!("Source: {} · Unit: {}", sel.source, sel.unit))
+                    .size(12)
+                    .color(t.text_muted),
+                column![
+                    text("Display Mode").size(12).color(t.text_secondary),
+                    rounded_dropdown(
+                        modes,
+                        Some(sel.display_mode.as_str()),
+                        |m| Message::SetSensorDisplayMode(m.to_string()),
+                        t
+                    ),
+                ]
+                .spacing(5),
+                row![
+                    text("Show in OSD").size(12).color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    rounded_switch(sel.in_osd, Message::ToggleSensorOsd(sel.id.clone()), t),
+                ]
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+                row![
+                    text("Pin readout to System Tray")
+                        .size(12)
+                        .color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    rounded_switch(sel.in_tray, Message::ToggleSensorTray(sel.id.clone()), t),
+                ]
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+                column![
+                    text("Accent Swatch").size(12).color(t.text_secondary),
+                    color_pill(
+                        "#3B82F6",
+                        t.accent,
+                        Message::SetOsdPalette(OsdPaletteId::Aether),
+                        t
+                    ),
+                ]
+                .spacing(5),
+            ]
+            .spacing(12)
+            .width(Length::Fill)
+            .into()
+        }
+        InspectorTab::Rows => {
+            let row_items: Vec<Element<'a, Message>> = app
+                .config
+                .osd
+                .groups
+                .iter()
+                .enumerate()
+                .map(|(i, g)| {
+                    subtle_card(
+                        row![
+                            text("::").size(13).font(MONO_FONT).color(t.text_muted),
+                            column![
+                                text(&g.label).size(12).font(MONO_FONT).color(t.accent_text),
+                                text(format!("{} metrics", g.metrics.len()))
+                                    .size(11)
+                                    .color(t.text_muted),
+                            ]
+                            .spacing(2)
+                            .width(Length::Fill),
+                            btn_secondary("^", Message::MoveOsdGroupDelta(i, -1), t),
+                            btn_secondary("v", Message::MoveOsdGroupDelta(i, 1), t),
+                        ]
+                        .spacing(8)
+                        .align_y(Alignment::Center)
+                        .width(Length::Fill),
+                        t,
+                    )
+                    .width(Length::Fill)
+                    .into()
+                })
+                .collect();
+
+            column![
+                text("Drag the left grip (::) or use arrows to reorder OSD rows.")
+                    .size(11)
+                    .color(t.text_muted),
+                DragReorderList::new(row_items, 8.0, t, Message::ReorderOsdGroup),
+            ]
+            .spacing(10)
+            .width(Length::Fill)
+            .into()
+        }
+        InspectorTab::Style => column![
+            column![
+                row![
+                    text("Background Opacity").size(12).color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    text(format!("{}%", app.config.osd.opacity_pct))
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(t.text_secondary),
+                ],
+                matte_slider(
+                    0..=100,
+                    app.config.osd.opacity_pct as i32,
+                    2,
+                    |v| Message::SetOsdOpacity(v as u8),
+                    t
+                ),
+            ]
+            .spacing(5),
+            column![
+                row![
+                    text("Font Size").size(12).color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    text(format!("{} px", app.config.osd.font_size))
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(t.text_secondary),
+                ],
+                matte_slider(
+                    10..=20,
+                    app.config.osd.font_size as i32,
+                    1,
+                    |v| Message::SetOsdFontSize(v as u8),
+                    t
+                ),
+            ]
+            .spacing(5),
+            column![
+                row![
+                    text("Inner Padding").size(12).color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    text(format!("{} px", app.config.osd.padding_px))
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(t.text_secondary),
+                ],
+                matte_slider(
+                    4..=18,
+                    app.config.osd.padding_px as i32,
+                    1,
+                    |v| Message::SetOsdPadding(v as u8),
+                    t
+                ),
+            ]
+            .spacing(5),
+            column![
+                row![
+                    text("Corner Radius").size(12).color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    text(format!("{} px", app.config.osd.border_radius_px))
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(t.text_secondary),
+                ],
+                matte_slider(
+                    0..=14,
+                    app.config.osd.border_radius_px as i32,
+                    1,
+                    |v| Message::SetOsdRadius(v as u8),
+                    t
+                ),
+            ]
+            .spacing(5),
+            row![
+                text("Background Fill").size(12).color(t.text_primary),
+                container(text("")).width(Length::Fill),
+                rounded_switch(app.config.osd.show_background, Message::ToggleOsdFill, t),
+            ]
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            row![
+                text("Drop Shadow").size(12).color(t.text_primary),
+                container(text("")).width(Length::Fill),
+                rounded_switch(app.config.osd.show_shadow, Message::ToggleOsdShadow, t),
+            ]
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+        ]
+        .spacing(12)
+        .width(Length::Fill)
+        .into(),
+    };
+
+    let _ = RADIUS_PILL;
+    let inspector_card = card(
+        column![insp_tabs, insp_body]
+            .spacing(14)
+            .width(Length::Fill),
+        t,
+    )
+    .width(Length::FillPortion(5));
+
+    column![
+        header,
+        preview_card,
+        row![sensor_card, inspector_card]
+            .spacing(18)
+            .width(Length::Fill),
+    ]
+    .spacing(16)
+    .width(Length::Fill)
+    .into()
+}

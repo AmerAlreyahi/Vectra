@@ -1,2 +1,35 @@
 #![forbid(unsafe_code)]
 //! Domain-agnostic solid matte Iced design system and reusable widgets.
+
+pub mod drag_list;
+pub mod shell;
+pub mod theme;
+pub mod widgets;
+
+pub use drag_list::{DragReorderList, compute_drop_index, move_item};
+pub use shell::{NavItem, shell};
+pub use theme::{
+    MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL,
+};
+pub use widgets::{
+    btn_primary, btn_secondary, card, color_pill, kpi_card, matte_input, matte_slider,
+    modal_overlay, pill_tab, rounded_dropdown, rounded_switch, section_kicker, seg_btn,
+    segmented_bar, status_pill, subtle_card,
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_six_matte_themes_cycle_cleanly() {
+        let mut cur = MatteThemeKind::Obsidian;
+        for _ in 0..6 {
+            let tok = cur.tokens();
+            assert!(!cur.name().is_empty());
+            assert!(tok.bg_card != tok.text_primary);
+            cur = cur.next();
+        }
+        assert_eq!(cur, MatteThemeKind::Obsidian);
+    }
+}

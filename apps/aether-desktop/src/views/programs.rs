@@ -1,0 +1,199 @@
+//! Programs view: Smart App Filter allowlist/denylist rules with exclusion badges.
+
+use aether_core::OverlayState;
+use aether_ui_kit::{
+    MONO_FONT, PaletteTokens, RADIUS_PILL, btn_primary, btn_secondary, card, matte_input, pill_tab,
+    rounded_dropdown, status_pill,
+};
+use iced::border::Radius;
+use iced::widget::{column, container, row, text};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
+
+use crate::state::{AetherApp, Message, ProgramFilterTab};
+
+pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
+    let total = app.config.programs.len();
+    let allowed = app
+        .config
+        .programs
+        .iter()
+        .filter(|p| p.overlay_state == OverlayState::Active)
+        .count();
+    let excluded = total.saturating_sub(allowed);
+
+    let header = row![
+        column![
+            text(format!("{total}/{total} Programs")).size(24).color(t.text_primary),
+            text("Detected games and hardware-accelerated GPU apps. Exclude any app so the overlay never attaches to it.")
+                .size(13)
+                .color(t.text_secondary),
+        ]
+        .spacing(4)
+        .width(Length::Fill),
+        btn_secondary("Auto-exclude non-games", Message::AutoExcludeNonGames, t),
+        btn_primary("+ Add executable", Message::AddCustomProgram, t),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+
+    let tabs = row![
+        pill_tab(
+            format!("All GPU apps {total}"),
+            app.prog_filter == ProgramFilterTab::All,
+            Message::SetProgramFilter(ProgramFilterTab::All),
+            t,
+        ),
+        pill_tab(
+            format!("OSD active {allowed}"),
+            app.prog_filter == ProgramFilterTab::Allowed,
+            Message::SetProgramFilter(ProgramFilterTab::Allowed),
+            t,
+        ),
+        pill_tab(
+            format!("Excluded {excluded}"),
+            app.prog_filter == ProgramFilterTab::Excluded,
+            Message::SetProgramFilter(ProgramFilterTab::Excluded),
+            t,
+        ),
+    ]
+    .spacing(8);
+
+    let categories = ["All categories", "Game", "GPU App"];
+    let filters = row![
+        matte_input(
+            "Filter by app name or executable...",
+            &app.prog_search,
+            Message::SetProgramSearch,
+            t
+        ),
+        rounded_dropdown(
+            categories,
+            Some(app.prog_category_filter.as_str()),
+            |c| Message::SetProgramCategoryFilter(c.to_string()),
+            t,
+        ),
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+
+    let q = app.prog_search.to_ascii_lowercase();
+    let rows: Vec<Element<'a, Message>> = app
+        .config
+        .programs
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| match app.prog_filter {
+            ProgramFilterTab::All => true,
+            ProgramFilterTab::Allowed => p.overlay_state == OverlayState::Active,
+            ProgramFilterTab::Excluded => p.overlay_state == OverlayState::Excluded,
+        })
+        .filter(|(_, p)| {
+            app.prog_category_filter == "All categories" || p.category == app.prog_category_filter
+        })
+        .filter(|(_, p)| {
+            q.is_empty()
+                || p.display_name.to_ascii_lowercase().contains(&q)
+                || p.exe_name.to_ascii_lowercase().contains(&q)
+        })
+        .map(|(idx, p)| {
+            let is_excl = p.overlay_state == OverlayState::Excluded;
+            let badge_char = p.display_name.chars().next().unwrap_or('A').to_string();
+            let icon = container(text(badge_char).size(15).color(Color::WHITE))
+                .width(Length::Fixed(36.0))
+                .height(Length::Fixed(36.0))
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(if is_excl {
+                        Color::from_rgb8(0x47, 0x55, 0x69)
+                    } else {
+                        t.accent_solid
+                    })),
+                    border: Border {
+                        radius: Radius::from(9.0),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+
+            let excl_mark: Element<'a, Message> = if is_excl {
+                container(text("-").size(10).color(Color::WHITE))
+                    .padding(Padding::from([0, 4]))
+                    .style(|_| container::Style {
+                        background: Some(Background::Color(Color::from_rgb8(0xEF, 0x44, 0x44))),
+                        border: Border {
+                            radius: Radius::from(RADIUS_PILL),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    })
+                    .into()
+            } else {
+                text("").into()
+            };
+
+            let fps_txt = p
+                .fps_limit
+                .map(|v| format!("{v} FPS cap"))
+                .unwrap_or_else(|| "Global cap".into());
+
+            row![
+                icon,
+                column![
+                    row![
+                        text(&p.display_name).size(13).color(t.text_primary),
+                        text(&p.category).size(10).color(t.text_muted),
+                        excl_mark,
+                    ]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+                    text(&p.exe_name)
+                        .size(11)
+                        .font(MONO_FONT)
+                        .color(t.text_muted),
+                ]
+                .spacing(2)
+                .width(Length::Fill),
+                text(fps_txt)
+                    .size(12)
+                    .font(MONO_FONT)
+                    .color(t.text_secondary),
+                status_pill(
+                    if is_excl { "Excluded" } else { "OSD active" },
+                    if is_excl {
+                        t.danger_text
+                    } else {
+                        t.success_dot
+                    },
+                    if is_excl { t.danger_bg } else { t.success_bg },
+                    if is_excl {
+                        t.danger_text
+                    } else {
+                        t.success_text
+                    },
+                ),
+                btn_secondary(
+                    if is_excl { "Allow" } else { "Exclude" },
+                    Message::ToggleProgramRule(idx),
+                    t,
+                ),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .width(Length::Fill)
+            .into()
+        })
+        .collect();
+
+    column![
+        header,
+        tabs,
+        filters,
+        card(column(rows).spacing(12).width(Length::Fill), t).width(Length::Fill),
+    ]
+    .spacing(16)
+    .width(Length::Fill)
+    .into()
+}

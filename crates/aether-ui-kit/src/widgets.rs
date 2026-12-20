@@ -1,0 +1,528 @@
+//! Reusable solid matte widgets with always-rounded corners.
+
+use iced::border::Radius;
+use iced::widget::{button, column, container, pick_list, row, slider, stack, text, text_input};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
+
+use crate::theme::{MONO_FONT, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL};
+
+pub fn section_kicker<'a, M: 'a>(label: &'a str, t: PaletteTokens) -> Element<'a, M> {
+    text(label.to_ascii_uppercase())
+        .size(11)
+        .color(t.text_muted)
+        .into()
+}
+
+pub fn card<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    t: PaletteTokens,
+) -> container::Container<'a, M> {
+    container(content)
+        .padding(16)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(t.bg_card)),
+            border: Border {
+                color: t.border_card,
+                width: 1.0,
+                radius: Radius::from(RADIUS_CARD),
+            },
+            text_color: Some(t.text_primary),
+            ..Default::default()
+        })
+}
+
+pub fn subtle_card<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    t: PaletteTokens,
+) -> container::Container<'a, M> {
+    container(content)
+        .padding(12)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(t.bg_card_subtle)),
+            border: Border {
+                color: t.border_subtle,
+                width: 1.0,
+                radius: Radius::from(10.0),
+            },
+            text_color: Some(t.text_primary),
+            ..Default::default()
+        })
+}
+
+pub fn kpi_card<'a, M: 'a>(
+    title: &'a str,
+    meta: String,
+    value: String,
+    ratio: f32,
+    bar_color: Color,
+    value_color: Color,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    let pct = (ratio.clamp(0.0, 1.0) * 100.0).round() as u16;
+    let fill_parts = pct.max(1);
+    let empty_parts = 100_u16.saturating_sub(fill_parts);
+    let bar = container(
+        row![
+            container(text(""))
+                .width(Length::FillPortion(fill_parts))
+                .height(Length::Fixed(4.0))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(bar_color)),
+                    border: Border {
+                        radius: Radius::from(RADIUS_PILL),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+            container(text(""))
+                .width(Length::FillPortion(empty_parts.max(1)))
+                .height(Length::Fixed(4.0)),
+        ]
+        .width(Length::Fill),
+    )
+    .width(Length::Fill)
+    .height(Length::Fixed(4.0))
+    .style(move |_| container::Style {
+        background: Some(Background::Color(t.pill_bg)),
+        border: Border {
+            radius: Radius::from(RADIUS_PILL),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+
+    card(
+        column![
+            row![
+                section_kicker(title, t),
+                text(meta).size(12).font(MONO_FONT).color(t.text_muted),
+            ]
+            .align_y(Alignment::Center)
+            .spacing(8)
+            .width(Length::Fill),
+            text(value).size(20).font(MONO_FONT).color(value_color),
+            bar,
+        ]
+        .spacing(10)
+        .width(Length::Fill),
+        t,
+    )
+    .width(Length::Fill)
+    .into()
+}
+
+pub fn status_pill<'a, M: 'a>(
+    label: impl iced::widget::text::IntoFragment<'a>,
+    dot_color: Color,
+    bg: Color,
+    fg: Color,
+) -> Element<'a, M> {
+    let dot = container(text(""))
+        .width(Length::Fixed(7.0))
+        .height(Length::Fixed(7.0))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(dot_color)),
+            border: Border {
+                radius: Radius::from(RADIUS_PILL),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+    container(
+        row![dot, text(label).size(12).color(fg)]
+            .spacing(6)
+            .align_y(Alignment::Center),
+    )
+    .padding(Padding::from([4, 10]))
+    .style(move |_| container::Style {
+        background: Some(Background::Color(bg)),
+        border: Border {
+            radius: Radius::from(RADIUS_PILL),
+            ..Default::default()
+        },
+        ..Default::default()
+    })
+    .into()
+}
+
+pub fn color_pill<'a, M: Clone + 'a>(
+    hex: &'a str,
+    swatch: Color,
+    on_press: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    let dot = container(text(""))
+        .width(Length::Fixed(12.0))
+        .height(Length::Fixed(12.0))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(swatch)),
+            border: Border {
+                color: Color::from_rgba(1.0, 1.0, 1.0, 0.25),
+                width: 1.0,
+                radius: Radius::from(RADIUS_PILL),
+            },
+            ..Default::default()
+        });
+    button(
+        row![
+            dot,
+            text(hex).size(12).font(MONO_FONT).color(t.text_primary)
+        ]
+        .spacing(7)
+        .align_y(Alignment::Center),
+    )
+    .padding(Padding::from([5, 10]))
+    .on_press(on_press)
+    .style(move |_, status| button::Style {
+        background: Some(Background::Color(match status {
+            button::Status::Hovered => t.bg_hover,
+            _ => t.bg_input,
+        })),
+        border: Border {
+            color: t.border_input,
+            width: 1.0,
+            radius: Radius::from(RADIUS_PILL),
+        },
+        text_color: t.text_primary,
+        ..Default::default()
+    })
+    .into()
+}
+
+/// Always-rounded toggle switch.
+pub fn rounded_switch<'a, M: Clone + 'a>(
+    is_on: bool,
+    on_toggle: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    let knob = container(text(""))
+        .width(Length::Fixed(14.0))
+        .height(Length::Fixed(14.0))
+        .style(|_| container::Style {
+            background: Some(Background::Color(Color::WHITE)),
+            border: Border {
+                radius: Radius::from(RADIUS_PILL),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
+    let track_inner = if is_on {
+        row![container(text("")).width(Length::Fill), knob].align_y(Alignment::Center)
+    } else {
+        row![knob, container(text("")).width(Length::Fill)].align_y(Alignment::Center)
+    };
+
+    button(
+        container(track_inner)
+            .width(Length::Fixed(36.0))
+            .height(Length::Fixed(20.0))
+            .padding(2)
+            .align_y(Alignment::Center)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(if is_on {
+                    t.accent_solid
+                } else {
+                    t.pill_bg
+                })),
+                border: Border {
+                    color: if is_on {
+                        t.accent_solid
+                    } else {
+                        t.border_input
+                    },
+                    width: 1.0,
+                    radius: Radius::from(RADIUS_PILL),
+                },
+                ..Default::default()
+            }),
+    )
+    .padding(0)
+    .on_press(on_toggle)
+    .style(|_, _| button::Style::default())
+    .into()
+}
+
+/// Custom rounded dropdown menu replacing raw square picklists.
+pub fn rounded_dropdown<'a, T, L, V, M>(
+    options: L,
+    selected: Option<V>,
+    on_selected: impl Fn(T) -> M + 'a,
+    t: PaletteTokens,
+) -> Element<'a, M>
+where
+    T: std::fmt::Display + PartialEq + Clone + 'a,
+    L: std::borrow::Borrow<[T]> + 'a,
+    V: std::borrow::Borrow<T> + 'a,
+    M: Clone + 'a,
+{
+    pick_list(options, selected, on_selected)
+        .padding(Padding::from([6, 10]))
+        .text_size(12)
+        .style(move |_, status| pick_list::Style {
+            text_color: t.text_primary,
+            placeholder_color: t.text_muted,
+            handle_color: t.text_secondary,
+            background: Background::Color(t.bg_input),
+            border: Border {
+                color: match status {
+                    pick_list::Status::Hovered | pick_list::Status::Opened { .. } => t.accent,
+                    _ => t.border_input,
+                },
+                width: 1.0,
+                radius: Radius::from(RADIUS_CONTROL),
+            },
+        })
+        .menu_style(move |_| iced::overlay::menu::Style {
+            background: Background::Color(t.bg_card),
+            border: Border {
+                color: t.border_input,
+                width: 1.0,
+                radius: Radius::from(10.0),
+            },
+            text_color: t.text_primary,
+            selected_text_color: t.accent_text,
+            selected_background: Background::Color(t.accent_soft),
+            shadow: iced::Shadow::default(),
+        })
+        .into()
+}
+
+pub fn btn_primary<'a, M: Clone + 'a>(
+    label: &'a str,
+    on_press: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    button(text(label).size(12).color(Color::WHITE))
+        .padding(Padding::from([6, 13]))
+        .on_press(on_press)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(match status {
+                button::Status::Hovered => t.accent,
+                _ => t.accent_solid,
+            })),
+            border: Border {
+                color: t.accent_solid,
+                width: 1.0,
+                radius: Radius::from(RADIUS_CONTROL),
+            },
+            text_color: Color::WHITE,
+            ..Default::default()
+        })
+        .into()
+}
+
+pub fn btn_secondary<'a, M: Clone + 'a>(
+    label: impl iced::widget::text::IntoFragment<'a>,
+    on_press: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    button(text(label).size(12).color(t.text_primary))
+        .padding(Padding::from([6, 12]))
+        .on_press(on_press)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(match status {
+                button::Status::Hovered => t.bg_hover,
+                _ => t.bg_card,
+            })),
+            border: Border {
+                color: t.border_input,
+                width: 1.0,
+                radius: Radius::from(RADIUS_CONTROL),
+            },
+            text_color: t.text_primary,
+            ..Default::default()
+        })
+        .into()
+}
+
+pub fn pill_tab<'a, M: Clone + 'a>(
+    label: impl iced::widget::text::IntoFragment<'a>,
+    active: bool,
+    on_press: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    button(text(label).size(12).color(if active {
+        t.accent_text
+    } else {
+        t.text_secondary
+    }))
+    .padding(Padding::from([5, 11]))
+    .on_press(on_press)
+    .style(move |_, status| button::Style {
+        background: Some(Background::Color(if active {
+            t.accent_soft
+        } else if matches!(status, button::Status::Hovered) {
+            t.bg_hover
+        } else {
+            Color::TRANSPARENT
+        })),
+        border: Border {
+            color: if active { t.accent } else { t.border_subtle },
+            width: 1.0,
+            radius: Radius::from(RADIUS_PILL),
+        },
+        text_color: if active {
+            t.accent_text
+        } else {
+            t.text_secondary
+        },
+        ..Default::default()
+    })
+    .into()
+}
+
+pub fn seg_btn<'a, M: Clone + 'a>(
+    label: &'a str,
+    active: bool,
+    on_press: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    button(text(label).size(11).color(if active {
+        t.accent_text
+    } else {
+        t.text_secondary
+    }))
+    .padding(Padding::from([4, 10]))
+    .on_press(on_press)
+    .style(move |_, status| button::Style {
+        background: Some(Background::Color(if active {
+            t.accent_soft
+        } else if matches!(status, button::Status::Hovered) {
+            t.bg_hover
+        } else {
+            Color::TRANSPARENT
+        })),
+        border: Border {
+            radius: Radius::from(6.0),
+            ..Default::default()
+        },
+        text_color: if active {
+            t.accent_text
+        } else {
+            t.text_secondary
+        },
+        ..Default::default()
+    })
+    .into()
+}
+
+pub fn segmented_bar<'a, M: 'a>(items: Vec<Element<'a, M>>, t: PaletteTokens) -> Element<'a, M> {
+    container(row(items).spacing(2).align_y(Alignment::Center))
+        .padding(2)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(t.bg_input)),
+            border: Border {
+                color: t.border_card,
+                width: 1.0,
+                radius: Radius::from(RADIUS_CONTROL),
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+pub fn matte_slider<'a, M>(
+    range: std::ops::RangeInclusive<i32>,
+    value: i32,
+    step: i32,
+    on_change: impl Fn(i32) -> M + 'a,
+    t: PaletteTokens,
+) -> Element<'a, M>
+where
+    M: Clone + 'a,
+{
+    slider(range, value, on_change)
+        .step(step)
+        .height(18)
+        .style(move |_, _| slider::Style {
+            rail: slider::Rail {
+                backgrounds: (Background::Color(t.accent), Background::Color(t.pill_bg)),
+                width: 4.0,
+                border: Border {
+                    radius: Radius::from(RADIUS_PILL),
+                    ..Default::default()
+                },
+            },
+            handle: slider::Handle {
+                shape: slider::HandleShape::Circle { radius: 7.0 },
+                background: Background::Color(t.accent),
+                border_width: 2.0,
+                border_color: t.bg_card,
+            },
+        })
+        .into()
+}
+
+pub fn matte_input<'a, M: Clone + 'a>(
+    placeholder: &'a str,
+    value: &'a str,
+    on_input: impl Fn(String) -> M + 'a,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    text_input(placeholder, value)
+        .on_input(on_input)
+        .padding(Padding::from([6, 10]))
+        .size(12)
+        .style(move |_, status| text_input::Style {
+            background: Background::Color(t.bg_input),
+            border: Border {
+                color: match status {
+                    text_input::Status::Focused { .. } => t.accent,
+                    _ => t.border_input,
+                },
+                width: 1.0,
+                radius: Radius::from(RADIUS_CONTROL),
+            },
+            icon: t.text_muted,
+            placeholder: t.text_muted,
+            value: t.text_primary,
+            selection: t.accent_soft,
+        })
+        .into()
+}
+
+/// Centered matte modal overlay with scrim backdrop.
+pub fn modal_overlay<'a, M: Clone + 'a>(
+    base: Element<'a, M>,
+    dialog: Element<'a, M>,
+    on_dismiss: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    let backdrop = button(
+        container(text(""))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_| container::Style {
+                background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.58))),
+                ..Default::default()
+            }),
+    )
+    .padding(0)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .on_press(on_dismiss)
+    .style(|_, _| button::Style::default());
+
+    let centered_dialog = container(
+        container(dialog)
+            .max_width(580.0)
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(t.bg_card)),
+                border: Border {
+                    color: t.border_input,
+                    width: 1.0,
+                    radius: Radius::from(RADIUS_CARD),
+                },
+                text_color: Some(t.text_primary),
+                ..Default::default()
+            }),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .center_x(Length::Fill)
+    .padding(Padding::from([56, 24]));
+
+    stack![base, backdrop, centered_dialog].into()
+}

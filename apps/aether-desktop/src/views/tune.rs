@@ -1,0 +1,434 @@
+//! Tune view: 4 equal-height live KPI cards, User Profiles (Slots 1-5), and tuning console.
+
+use aether_core::LimitPriority;
+use aether_ui_kit::{
+    MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary, btn_secondary, card, kpi_card,
+    matte_slider, rounded_switch, section_kicker, seg_btn, segmented_bar, status_pill,
+};
+use iced::border::Radius;
+use iced::widget::{button, column, container, row, text};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
+
+use crate::state::{AetherApp, Message, SettingsTab, ViewId};
+
+pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
+    let gpu = app.snapshot.gpus.first();
+    let core_mhz = gpu.map(|g| g.core_clock_mhz).unwrap_or(1749);
+    let mem_mhz = gpu.map(|g| g.mem_clock_mhz).unwrap_or(9685);
+    let volt_mv = gpu.map(|g| g.voltage_mv).unwrap_or(875);
+    let temp_c = gpu.map(|g| g.temperature_c).unwrap_or(61.0);
+    let power_w = gpu.map(|g| g.power_watts).unwrap_or(232.0);
+    let fan_pct = gpu.map(|g| g.fan_duty_pct).unwrap_or(49);
+
+    let header = row![
+        column![
+            text("Tune").size(24).color(t.text_primary),
+            text("Live GPU telemetry, tuning profiles, clocks, limits, and fan control.")
+                .size(13)
+                .color(t.text_secondary),
+        ]
+        .spacing(4)
+        .width(Length::Fill),
+        status_pill(
+            format!("Driver {}", app.driver_version()),
+            t.success_dot,
+            t.bg_card,
+            t.text_secondary,
+        ),
+    ]
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
+
+    let kpis = row![
+        kpi_card(
+            "Core Clock",
+            "MHz".into(),
+            format!("{core_mhz}"),
+            (core_mhz as f32) / 2400.0,
+            t.accent,
+            t.text_primary,
+            t
+        ),
+        kpi_card(
+            "Memory Clock",
+            "MHz".into(),
+            format!("{mem_mhz}"),
+            (mem_mhz as f32) / 11500.0,
+            t.accent,
+            t.text_primary,
+            t
+        ),
+        kpi_card(
+            "Core Voltage",
+            "mV".into(),
+            format!("{volt_mv}"),
+            (volt_mv as f32) / 1200.0,
+            t.accent,
+            t.text_primary,
+            t
+        ),
+        kpi_card(
+            "Temp · Power",
+            format!("{power_w:.0} W · {fan_pct}%"),
+            format!("{temp_c:.0} C"),
+            temp_c / 100.0,
+            t.success_dot,
+            t.success_text,
+            t
+        ),
+    ]
+    .spacing(14)
+    .width(Length::Fill);
+
+    let profile_rows: Vec<Element<'a, Message>> = app
+        .config
+        .profiles
+        .iter()
+        .map(|p| {
+            let active = p.slot == app.config.active_profile_slot;
+            button(
+                row![
+                    text(format!("Slot {}", p.slot))
+                        .size(11)
+                        .font(MONO_FONT)
+                        .color(t.text_muted),
+                    text(&p.name).size(13).color(if active {
+                        t.text_primary
+                    } else {
+                        t.text_secondary
+                    }),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+            )
+            .width(Length::Fill)
+            .padding(Padding::from([9, 12]))
+            .on_press(Message::SelectProfile(p.slot))
+            .style(move |_, status| button::Style {
+                background: Some(Background::Color(if active {
+                    t.bg_active_row
+                } else if matches!(status, button::Status::Hovered) {
+                    t.bg_hover
+                } else {
+                    Color::TRANSPARENT
+                })),
+                border: Border {
+                    color: if active { t.accent } else { Color::TRANSPARENT },
+                    width: 1.0,
+                    radius: Radius::from(RADIUS_CONTROL),
+                },
+                text_color: t.text_primary,
+                ..Default::default()
+            })
+            .into()
+        })
+        .collect();
+
+    let profiles_card = card(
+        column![
+            row![
+                section_kicker("User Profiles", t),
+                container(text("")).width(Length::Fill),
+                btn_secondary(
+                    if app.config.profiles_locked {
+                        "Locked"
+                    } else {
+                        "Unlocked"
+                    },
+                    Message::ToggleProfilesLock,
+                    t,
+                ),
+            ]
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            column(profile_rows).spacing(6).width(Length::Fill),
+            container(text("")).height(Length::Fill),
+            row![
+                column![
+                    text("2D / 3D Auto-switch").size(12).color(t.text_primary),
+                    text(format!(
+                        "Slot {} desktop · Slot {} gaming",
+                        app.config.settings.profile_2d_slot, app.config.settings.profile_3d_slot
+                    ))
+                    .size(11)
+                    .color(t.text_muted),
+                ]
+                .spacing(2)
+                .width(Length::Fill),
+                btn_secondary("Edit", Message::SwitchView(ViewId::Settings), t,),
+            ]
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+        ]
+        .spacing(12)
+        .width(Length::Fill)
+        .height(Length::Fill),
+        t,
+    )
+    .width(Length::FillPortion(4))
+    .height(Length::Fill);
+
+    let active_p = app.config.active_profile().ok();
+    let core_off = active_p.map(|p| p.core_clock_offset_mhz).unwrap_or(0);
+    let mem_off = active_p.map(|p| p.mem_clock_offset_mhz).unwrap_or(0);
+    let volt_off = active_p.and_then(|p| p.core_voltage_offset_mv).unwrap_or(0);
+    let power_lim = active_p.map(|p| p.power_limit_pct).unwrap_or(100);
+    let temp_lim = active_p.map(|p| p.temp_limit_c).unwrap_or(83);
+    let fan_duty = active_p.map(|p| p.fan_duty_pct).unwrap_or(49);
+    let fps_lim = active_p.and_then(|p| p.fps_limit).unwrap_or(0);
+    let prio = active_p.map(|p| p.priority).unwrap_or(LimitPriority::Power);
+
+    let tuning_card = card(
+        column![
+            row![
+                section_kicker("Clocks & Voltage", t),
+                container(text("")).width(Length::Fill),
+                btn_secondary("Curve Editor ->", Message::SwitchView(ViewId::Curves), t),
+            ]
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            row![
+                column![
+                    row![
+                        text("Core Clock Offset").size(12).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(format!("{core_off:+} MHz"))
+                            .size(12)
+                            .font(MONO_FONT)
+                            .color(t.accent_text),
+                    ],
+                    matte_slider(-500..=300, core_off, 5, Message::CoreOffsetChanged, t),
+                ]
+                .spacing(6)
+                .width(Length::Fill),
+                column![
+                    row![
+                        text("Memory Clock Offset").size(12).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(format!("{mem_off:+} MHz"))
+                            .size(12)
+                            .font(MONO_FONT)
+                            .color(t.accent_text),
+                    ],
+                    matte_slider(-500..=1500, mem_off, 5, Message::MemOffsetChanged, t),
+                ]
+                .spacing(6)
+                .width(Length::Fill),
+            ]
+            .spacing(16),
+            column![
+                row![
+                    text("Core Voltage Offset").size(12).color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    text(if app.config.settings.voltage_unlocked {
+                        format!("{volt_off:+} mV")
+                    } else {
+                        "Locked (unlock in Settings > GPU & Safety)".into()
+                    })
+                    .size(11)
+                    .font(MONO_FONT)
+                    .color(t.text_muted),
+                ],
+                matte_slider(0..=100, volt_off, 1, Message::VoltOffsetChanged, t),
+            ]
+            .spacing(6),
+            row![
+                section_kicker("Power & Thermal Limits", t),
+                container(text("")).width(Length::Fill),
+                row![
+                    rounded_switch(app.link_limits, Message::ToggleLinkLimits, t),
+                    text("Link limits").size(12).color(t.text_secondary),
+                ]
+                .spacing(7)
+                .align_y(Alignment::Center),
+                segmented_bar(
+                    vec![
+                        seg_btn(
+                            "Prioritize Power",
+                            prio == LimitPriority::Power,
+                            Message::SetLimitPriority(LimitPriority::Power),
+                            t
+                        ),
+                        seg_btn(
+                            "Temp",
+                            prio == LimitPriority::Temp,
+                            Message::SetLimitPriority(LimitPriority::Temp),
+                            t
+                        ),
+                    ],
+                    t,
+                ),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            row![
+                column![
+                    row![
+                        text("Power Limit").size(12).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(format!("{power_lim}%"))
+                            .size(12)
+                            .font(MONO_FONT)
+                            .color(t.text_primary),
+                    ],
+                    matte_slider(
+                        35..=115,
+                        power_lim as i32,
+                        1,
+                        |v| Message::PowerLimitChanged(v as u32),
+                        t
+                    ),
+                ]
+                .spacing(6)
+                .width(Length::Fill),
+                column![
+                    row![
+                        text("Temp Limit").size(12).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(format!("{temp_lim} C"))
+                            .size(12)
+                            .font(MONO_FONT)
+                            .color(t.text_primary),
+                    ],
+                    matte_slider(
+                        65..=92,
+                        temp_lim as i32,
+                        1,
+                        |v| Message::TempLimitChanged(v as u32),
+                        t
+                    ),
+                ]
+                .spacing(6)
+                .width(Length::Fill),
+            ]
+            .spacing(16),
+            row![
+                section_kicker("Fan & Framerate Limit", t),
+                container(text("")).width(Length::Fill),
+                segmented_bar(
+                    vec![
+                        seg_btn(
+                            "Auto",
+                            app.fan_mode_kind == 0,
+                            Message::SetFanModeKind(0),
+                            t
+                        ),
+                        seg_btn(
+                            "Curve",
+                            app.fan_mode_kind == 1,
+                            Message::SetFanModeKind(1),
+                            t
+                        ),
+                        seg_btn(
+                            "Manual",
+                            app.fan_mode_kind == 2,
+                            Message::SetFanModeKind(2),
+                            t
+                        ),
+                    ],
+                    t,
+                ),
+            ]
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+            row![
+                column![
+                    row![
+                        text("Fan Speed").size(12).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(format!(
+                            "{fan_duty}% ({})",
+                            match app.fan_mode_kind {
+                                0 => "Auto",
+                                2 => "Manual",
+                                _ => "Curve",
+                            }
+                        ))
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(t.text_primary),
+                    ],
+                    matte_slider(
+                        0..=100,
+                        fan_duty as i32,
+                        1,
+                        |v| Message::FanDutyChanged(v as u32),
+                        t
+                    ),
+                ]
+                .spacing(6)
+                .width(Length::Fill),
+                column![
+                    row![
+                        text("Global FPS Limit").size(12).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(if fps_lim == 0 {
+                            "Uncapped".into()
+                        } else {
+                            format!("{fps_lim} FPS")
+                        })
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(t.success_text),
+                    ],
+                    matte_slider(
+                        0..=360,
+                        fps_lim as i32,
+                        1,
+                        |v| Message::FpsLimitChanged(v as u32),
+                        t
+                    ),
+                ]
+                .spacing(6)
+                .width(Length::Fill),
+            ]
+            .spacing(16),
+            row![
+                row![
+                    rounded_switch(
+                        app.config.settings.apply_at_startup,
+                        Message::ToggleStartupApply,
+                        t
+                    ),
+                    text("Apply active profile at startup")
+                        .size(12)
+                        .color(t.text_secondary),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+                container(text("")).width(Length::Fill),
+                btn_secondary("Reset", Message::ResetTune, t),
+                btn_secondary(
+                    format!("Save Slot {}", app.config.active_profile_slot),
+                    Message::SaveActiveProfile,
+                    t,
+                ),
+                btn_primary("Apply", Message::ApplyTune, t),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+        ]
+        .spacing(14)
+        .width(Length::Fill),
+        t,
+    )
+    .width(Length::FillPortion(8))
+    .height(Length::Fill);
+
+    let _ = SettingsTab::AutoProfiles;
+
+    column![
+        header,
+        kpis,
+        row![profiles_card, tuning_card]
+            .spacing(18)
+            .height(Length::Fixed(430.0))
+            .width(Length::Fill),
+    ]
+    .spacing(18)
+    .width(Length::Fill)
+    .into()
+}
