@@ -11,5 +11,12 @@ publish = false
 aether-core.workspace = true
 aether-hal-trait.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_SystemInformation",
+  "Win32_System_Threading",
+] }
+
 [lints]
 workspace = true

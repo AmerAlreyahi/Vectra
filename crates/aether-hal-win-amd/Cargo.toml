@@ -11,5 +11,8 @@ publish = false
 aether-core.workspace = true
 aether-hal-trait.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+libloading.workspace = true
+
 [lints]
 workspace = true

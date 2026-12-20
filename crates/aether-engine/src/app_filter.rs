@@ -216,3 +216,41 @@ pub fn scan_steam_root(steam_root: &Path) -> Vec<DiscoveredGame> {
     }
     games
 }
+
+/// Stateful 2D/3D foreground auto-profile switcher built on `SmartAppFilter`.
+#[derive(Debug, Clone)]
+pub struct AutoProfileSwitcher {
+    slot_2d: u8,
+    slot_3d: u8,
+    active_slot: u8,
+}
+
+impl AutoProfileSwitcher {
+    pub fn new(slot_2d: u8, slot_3d: u8) -> Self {
+        Self {
+            slot_2d,
+            slot_3d,
+            active_slot: slot_2d,
+        }
+    }
+
+    /// Evaluate a newly focused process and return `Some(target_slot)` only when switching.
+    pub fn on_foreground(
+        &mut self,
+        filter: &SmartAppFilter,
+        exe_name: &str,
+        exe_path: Option<&str>,
+    ) -> Option<u8> {
+        let decision = filter.evaluate_process(exe_name, exe_path);
+        let desired = match decision.overlay_state {
+            OverlayState::Active => decision.profile_slot.unwrap_or(self.slot_3d),
+            OverlayState::Excluded => self.slot_2d,
+        };
+        if desired != self.active_slot {
+            self.active_slot = desired;
+            Some(desired)
+        } else {
+            None
+        }
+    }
+}

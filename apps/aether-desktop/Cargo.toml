@@ -35,6 +35,7 @@ assets = [
   ["../../packaging/linux/aether.desktop", "usr/share/applications/", "644"],
   ["../../packaging/linux/io.github.ameralreyahi.aether.metainfo.xml", "usr/share/metainfo/", "644"],
   ["../../packaging/linux/aether-daemon.service", "usr/lib/systemd/user/", "644"],
+  ["../../packaging/linux/aether_vk_layer.json", "usr/share/vulkan/implicit_layer.d/", "644"],
 ]
 
 [package.metadata.generate-rpm]
@@ -44,6 +45,7 @@ assets = [
   { source = "../../packaging/linux/aether.desktop", dest = "/usr/share/applications/aether.desktop", mode = "644" },
   { source = "../../packaging/linux/io.github.ameralreyahi.aether.metainfo.xml", dest = "/usr/share/metainfo/io.github.ameralreyahi.aether.metainfo.xml", mode = "644" },
   { source = "../../packaging/linux/aether-daemon.service", dest = "/usr/lib/systemd/user/aether-daemon.service", mode = "644" },
+  { source = "../../packaging/linux/aether_vk_layer.json", dest = "/usr/share/vulkan/implicit_layer.d/aether_vk_layer.json", mode = "644" },
 ]
 
 [lints]

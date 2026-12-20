@@ -47,6 +47,42 @@ impl FrametimeRing {
     }
 }
 
+/// Probe ETW session readiness without panicking or leaving stray trace sessions open.
+pub fn probe_etw_availability() -> String {
+    #[cfg(windows)]
+    {
+        win::probe_etw()
+    }
+    #[cfg(not(windows))]
+    {
+        "ETW unavailable on non-Windows (use Vulkan implicit layer)".into()
+    }
+}
+
+#[cfg(windows)]
+mod win {
+    use windows_sys::Win32::System::Diagnostics::Etw::{
+        CONTROLTRACE_HANDLE, ControlTraceW, EVENT_TRACE_CONTROL_QUERY, EVENT_TRACE_PROPERTIES,
+    };
+
+    pub(super) fn probe_etw() -> String {
+        const BUF_LEN: usize = std::mem::size_of::<EVENT_TRACE_PROPERTIES>() + 256;
+        let mut buf = vec![0u8; BUF_LEN];
+        let props = buf.as_mut_ptr() as *mut EVENT_TRACE_PROPERTIES;
+        // SAFETY: `buf` is sized for `EVENT_TRACE_PROPERTIES` plus 256 bytes for logger name.
+        unsafe {
+            (*props).Wnode.BufferSize = BUF_LEN as u32;
+            (*props).LoggerNameOffset = std::mem::size_of::<EVENT_TRACE_PROPERTIES>() as u32;
+        }
+        let name: Vec<u16> = "AetherPresentMonProbe\0".encode_utf16().collect();
+        let handle = CONTROLTRACE_HANDLE { Value: 0 };
+        // SAFETY: Querying a non-existent session cleanly verifies ETW API availability with zero side effects.
+        let status =
+            unsafe { ControlTraceW(handle, name.as_ptr(), props, EVENT_TRACE_CONTROL_QUERY) };
+        format!("ETW API reachable (query status={status}, 4201=no stray session)")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

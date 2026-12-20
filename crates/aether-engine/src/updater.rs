@@ -104,3 +104,36 @@ pub fn verify_manifest_signature(
     let sig = Signature::from_bytes(sig_bytes);
     key.verify(payload, &sig).is_ok()
 }
+
+/// Verify both Ed25519 signature and SHA-256 digest before atomically staging an update binary.
+pub fn stage_verified_update(
+    bytes: &[u8],
+    expected_sha256: &str,
+    sig_bytes: &[u8; 64],
+    public_key_bytes: &[u8; 32],
+    dest_path: &std::path::Path,
+) -> Result<(), String> {
+    if !verify_sha256(bytes, expected_sha256) {
+        return Err("update SHA-256 verification failed".into());
+    }
+    if !verify_manifest_signature(bytes, sig_bytes, public_key_bytes) {
+        return Err("update Ed25519 signature verification failed".into());
+    }
+    if let Some(parent) = dest_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("failed to create staging dir: {e}"))?;
+    }
+    let tmp = dest_path.with_extension("update.tmp");
+    {
+        use std::io::Write;
+        let mut f =
+            std::fs::File::create(&tmp).map_err(|e| format!("failed to create tmp file: {e}"))?;
+        f.write_all(bytes)
+            .map_err(|e| format!("failed to write update: {e}"))?;
+        f.sync_all()
+            .map_err(|e| format!("failed to fsync update: {e}"))?;
+    }
+    std::fs::rename(&tmp, dest_path).map_err(|e| format!("failed to rename staged update: {e}"))
+}

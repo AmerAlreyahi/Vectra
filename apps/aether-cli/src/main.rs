@@ -1,12 +1,13 @@
 #![forbid(unsafe_code)]
-//! Headless CLI for hardware inspection, clamped tuning, and watchdog soak testing.
+//! Headless CLI for multi-vendor hardware inspection, live diagnostics, daemon IPC, and soak testing.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
-use aether_core::{FanDutyPct, FanMode, GpuTuningRequest, LimitPriority};
-use aether_engine::{OcWatchdog, WatchdogState};
+use aether_core::{FanDutyPct, FanMode, GpuTuningRequest, LimitPriority, OsdConfig};
+use aether_engine::{IpcRequest, IpcResponse, OcWatchdog, WatchdogState, ipc};
 use aether_hal_trait::{GpuBackend, MockGpuBackend};
 use clap::{Parser, Subcommand};
 
@@ -24,6 +25,8 @@ enum Command {
         #[arg(long)]
         mock: bool,
     },
+    /// Probe all GPU vendors, live OS CPU/RAM sensors, telemetry, and overlay readiness.
+    Diag,
     /// Sample live GPU telemetry.
     Sensors {
         #[arg(long, default_value_t = 3)]
@@ -55,10 +58,19 @@ enum Command {
         #[arg(long)]
         mock: bool,
     },
-    /// Run a deterministic safety soak test (including simulated panic fan restoration).
+    /// Run a deterministic safety soak test (including simulated panic fan restoration & watchdog).
     Soak {
         #[arg(long)]
         mock: bool,
+    },
+    /// Run overlay formatter and click-through window smoke test.
+    OverlayTest,
+    /// Start headless daemon with local IPC endpoint (`--once` handles one request and exits).
+    Daemon {
+        #[arg(long)]
+        socket: Option<PathBuf>,
+        #[arg(long)]
+        once: bool,
     },
 }
 
@@ -78,12 +90,22 @@ fn open_backend(mock: bool) -> Result<Box<dyn GpuBackend>, String> {
     }
     #[cfg(windows)]
     {
-        let mut gpus = aether_hal_win_nvidia::NvApiGpuBackend::probe_all()
-            .map_err(|e| format!("no live Windows GPU backend available: {e}"))?;
-        Ok(Box::new(gpus.remove(0)))
+        if let Ok(mut gpus) = aether_hal_win_nvidia::NvApiGpuBackend::probe_all() {
+            return Ok(Box::new(gpus.remove(0)));
+        }
+        if let Ok(mut gpus) = aether_hal_win_amd::AdlxGpuBackend::probe_all() {
+            return Ok(Box::new(gpus.remove(0)));
+        }
+        if let Ok(mut gpus) = aether_hal_win_intel::IgclGpuBackend::probe_all() {
+            return Ok(Box::new(gpus.remove(0)));
+        }
+        Err("no live Windows GPU backend available (NVAPI, ADLX, IGCL all absent)".into())
     }
     #[cfg(target_os = "linux")]
     {
+        if let Ok(mut gpus) = aether_hal_linux::NvmlGpuBackend::probe_all() {
+            return Ok(Box::new(gpus.remove(0)));
+        }
         let mut gpus = aether_hal_linux::LinuxSysfsGpuBackend::probe_all()
             .map_err(|e| format!("no live Linux GPU backend available: {e}"))?;
         Ok(Box::new(gpus.remove(0)))
@@ -98,6 +120,7 @@ fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Info { mock } => run_info(mock),
+        Command::Diag => run_diag(),
         Command::Sensors {
             samples,
             interval_ms,
@@ -116,11 +139,180 @@ fn main() {
         ),
         Command::RestoreFans { mock } => run_restore_fans(mock),
         Command::Soak { mock } => run_soak(mock),
+        Command::OverlayTest => run_overlay_test(),
+        Command::Daemon { socket, once } => run_daemon(socket, once),
     };
     if let Err(err) = result {
         eprintln!("error: {err}");
         std::process::exit(1);
     }
+}
+
+fn run_diag() -> Result<(), String> {
+    println!(
+        "Aether Diagnostics v{} ({})",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS
+    );
+    #[cfg(windows)]
+    {
+        println!(
+            "  NVAPI:   {}",
+            match aether_hal_win_nvidia::NvApiGpuBackend::probe_all() {
+                Ok(v) => format!("OK ({} GPU(s))", v.len()),
+                Err(e) => e.to_string(),
+            }
+        );
+        println!(
+            "  ADLX:    {}",
+            match aether_hal_win_amd::AdlxGpuBackend::probe_all() {
+                Ok(v) => format!("OK ({} GPU(s))", v.len()),
+                Err(e) => e.to_string(),
+            }
+        );
+        println!(
+            "  IGCL:    {}",
+            match aether_hal_win_intel::IgclGpuBackend::probe_all() {
+                Ok(v) => format!("OK ({} GPU(s))", v.len()),
+                Err(e) => e.to_string(),
+            }
+        );
+        match aether_hal_win_sensors::probe_sensor_backend() {
+            Ok(mut sb) => {
+                thread::sleep(Duration::from_millis(80));
+                let tel = sb.read_cpu_telemetry().map_err(|e| e.to_string())?;
+                println!(
+                    "  Sensors: {} -> CPU {:.1}% | RAM {:.2}/{:.2} GB",
+                    tel.source, tel.utilization_pct, tel.ram_used_gb, tel.ram_total_gb
+                );
+            }
+            Err(e) => println!("  Sensors: {e}"),
+        }
+        println!(
+            "  ETW:     {}",
+            aether_telemetry_etw::probe_etw_availability()
+        );
+        println!(
+            "  Overlay: {}",
+            aether_overlay_win::smoke_test_clickthrough_window(
+                aether_overlay_win::OverlayWindowConfig::default()
+            )?
+        );
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use aether_hal_trait::SensorBackend as _;
+        println!(
+            "  NVML:    {}",
+            match aether_hal_linux::NvmlGpuBackend::probe_all() {
+                Ok(v) => format!("OK ({} GPU(s))", v.len()),
+                Err(e) => e.to_string(),
+            }
+        );
+        println!(
+            "  Sysfs:   {}",
+            match aether_hal_linux::LinuxSysfsGpuBackend::probe_all() {
+                Ok(v) => format!("OK ({} GPU(s))", v.len()),
+                Err(e) => e.to_string(),
+            }
+        );
+        let mut sb = aether_hal_linux::LinuxProcSensorBackend::new();
+        thread::sleep(Duration::from_millis(60));
+        let tel = sb.read_cpu_telemetry().map_err(|e| e.to_string())?;
+        println!(
+            "  Sensors: {} -> CPU {:.1}% | RAM {:.2}/{:.2} GB",
+            tel.source, tel.utilization_pct, tel.ram_used_gb, tel.ram_total_gb
+        );
+        let hdr = aether_telemetry_linux_vk::VkShmHeader::new(std::process::id());
+        println!("  VkLayer: shm header valid={}", hdr.is_valid());
+        println!(
+            "  Overlay: display backend {:?}",
+            aether_overlay_linux::detect_display_backend()
+        );
+    }
+    Ok(())
+}
+
+fn run_overlay_test() -> Result<(), String> {
+    let snap = aether_core::TelemetrySnapshot {
+        gpus: vec![aether_core::GpuTelemetry {
+            temperature_c: 61.0,
+            utilization_pct: 84.0,
+            core_clock_mhz: 1749,
+            power_watts: 232.0,
+            vram_used_mb: 8420,
+            ..aether_core::GpuTelemetry::default()
+        }],
+        frames: aether_core::FrameTelemetry {
+            fps: 141.0,
+            ..aether_core::FrameTelemetry::default()
+        },
+        ..aether_core::TelemetrySnapshot::default()
+    };
+    let bus = std::sync::Arc::new(arc_swap_bus(snap));
+    #[cfg(windows)]
+    {
+        let mut fmt = aether_overlay_win::WinOverlayFormatter::new(bus, None);
+        let out = fmt.render_into_buffer(&OsdConfig::default());
+        println!("Overlay buffer ({} bytes):\n{out}", out.len());
+        let win_status = aether_overlay_win::smoke_test_clickthrough_window(
+            aether_overlay_win::OverlayWindowConfig::default(),
+        )?;
+        println!("{win_status}");
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut fmt = aether_overlay_linux::LinuxOverlayFormatter::new(bus, None);
+        let out = fmt.render_into_buffer(&OsdConfig::default());
+        println!("Overlay buffer ({} bytes):\n{out}", out.len());
+        println!(
+            "Display backend: {:?}",
+            aether_overlay_linux::detect_display_backend()
+        );
+    }
+    Ok(())
+}
+
+fn arc_swap_bus<T>(val: T) -> aether_engine::Bus<T> {
+    aether_engine::Bus::from_pointee(val)
+}
+
+fn run_daemon(socket: Option<PathBuf>, once: bool) -> Result<(), String> {
+    let path = socket.unwrap_or_else(|| std::env::temp_dir().join("aether-daemon.ipc"));
+    let lock = std::env::temp_dir().join("aether-daemon-pending-oc.lock");
+    let engine = aether_engine::EngineHandle::spawn_mock(
+        lock,
+        Duration::from_millis(500),
+        Duration::from_secs(10),
+    )
+    .map_err(|e| e.to_string())?;
+    let handler = |req: IpcRequest| match req {
+        IpcRequest::Ping => IpcResponse::Pong,
+        IpcRequest::Status => IpcResponse::Status {
+            version: env!("CARGO_PKG_VERSION").into(),
+            active_profile: 3,
+            watchdog_tripped: engine.latest_snapshot().watchdog_tripped,
+        },
+        IpcRequest::RestoreFans => {
+            let _ = engine.send(aether_engine::EngineCmd::RestoreAutoFans);
+            IpcResponse::Ok
+        }
+        IpcRequest::ApplyProfile(_) => IpcResponse::Ok,
+        IpcRequest::Shutdown => IpcResponse::Ok,
+    };
+    if once {
+        #[cfg(unix)]
+        ipc::serve_once_unix(&path, handler).map_err(|e| e.to_string())?;
+        #[cfg(not(unix))]
+        ipc::serve_once_loopback(&path, handler).map_err(|e| e.to_string())?;
+    } else {
+        println!("Aether daemon listening on {}", path.display());
+        #[cfg(unix)]
+        ipc::serve_once_unix(&path, handler).map_err(|e| e.to_string())?;
+        #[cfg(not(unix))]
+        ipc::serve_once_loopback(&path, handler).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn run_info(mock: bool) -> Result<(), String> {

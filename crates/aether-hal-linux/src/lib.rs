@@ -1,14 +1,43 @@
-//! Linux GPU and sensor backend via `sysfs`/`hwmon` and dynamic NVML.
+//! Linux GPU and sensor backend via `sysfs`/`hwmon`, `/proc`, and dynamic NVML.
 
+pub mod nvml;
 pub mod sysfs;
 
 use aether_core::{
-    FanDutyPct, GpuCapabilities, GpuId, GpuInfo, GpuLimits, GpuTelemetry, GpuTuningRequest,
-    GpuVendor, HalError, VfCurve,
+    CpuTelemetry, FanDutyPct, GpuInfo, GpuTelemetry, GpuTuningRequest, HalError, VfCurve,
 };
-use aether_hal_trait::GpuBackend;
+#[cfg(target_os = "linux")]
+use aether_core::{GpuCapabilities, GpuId, GpuLimits, GpuVendor};
+use aether_hal_trait::{GpuBackend, SensorBackend};
 
-/// Read-only Linux `sysfs`/`hwmon` GPU backend (safe fallback when NVML/write access is absent).
+pub use nvml::NvmlGpuBackend;
+
+/// Live Linux CPU & system memory sensor backend reading `/proc/meminfo` and `/proc/stat`.
+#[derive(Debug, Default)]
+pub struct LinuxProcSensorBackend {
+    prev_stat: Option<(u64, u64)>,
+}
+
+impl LinuxProcSensorBackend {
+    pub fn new() -> Self {
+        let (_, prev_stat) = sysfs::read_proc_cpu_telemetry(None);
+        Self { prev_stat }
+    }
+}
+
+impl SensorBackend for LinuxProcSensorBackend {
+    fn backend_name(&self) -> &'static str {
+        "LinuxProcSysfs"
+    }
+
+    fn read_cpu_telemetry(&mut self) -> Result<CpuTelemetry, HalError> {
+        let (tel, next) = sysfs::read_proc_cpu_telemetry(self.prev_stat);
+        self.prev_stat = next;
+        Ok(tel)
+    }
+}
+
+/// Read-only Linux `sysfs`/`hwmon` GPU backend with automatic PWM fan restore.
 pub struct LinuxSysfsGpuBackend {
     info: GpuInfo,
     #[cfg(target_os = "linux")]
@@ -94,7 +123,7 @@ impl GpuBackend for LinuxSysfsGpuBackend {
 
     fn apply_tuning(&mut self, _request: &GpuTuningRequest) -> Result<(), HalError> {
         Err(HalError::UnsupportedFeature(
-            "sysfs tuning writes require amdgpu/od permissions (M5)".into(),
+            "sysfs tuning writes require amdgpu/od permissions".into(),
         ))
     }
 
@@ -112,15 +141,22 @@ impl GpuBackend for LinuxSysfsGpuBackend {
 
     fn set_fan_duty(&mut self, _duty: FanDutyPct) -> Result<(), HalError> {
         Err(HalError::PermissionDenied(
-            "manual hwmon PWM write requires root or daemon service (M5)".into(),
+            "manual hwmon PWM write requires root or daemon service".into(),
         ))
     }
 
     fn restore_auto_fans(&mut self) -> Result<(), HalError> {
-        Ok(())
+        #[cfg(target_os = "linux")]
+        {
+            sysfs::restore_pwm_auto(&self.hwmon_dir)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            Ok(())
+        }
     }
 
     fn reset_defaults(&mut self) -> Result<(), HalError> {
-        Ok(())
+        self.restore_auto_fans()
     }
 }

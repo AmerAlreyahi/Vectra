@@ -1,5 +1,7 @@
 //! Linux minimal Vulkan implicit layer and shared-memory frametime writer.
 
+use std::ffi::{c_char, c_void};
+
 use aether_core::FrameTelemetry;
 use rtrb::RingBuffer;
 
@@ -35,6 +37,63 @@ impl VkShmHeader {
     }
 }
 
+/// Subset of Vulkan's `VkNegotiateLayerInterface` matching loader interface v2.
+#[repr(C)]
+pub struct VkNegotiateLayerInterface {
+    pub s_type: i32,
+    pub p_next: *const c_void,
+    pub loader_layer_interface_version: u32,
+    pub pfn_get_instance_proc_addr:
+        Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> *const c_void>,
+    pub pfn_get_device_proc_addr:
+        Option<unsafe extern "C" fn(*mut c_void, *const c_char) -> *const c_void>,
+    pub pfn_get_physical_device_proc_addr: *const c_void,
+}
+
+/// Vulkan loader negotiation entry point for the implicit frametime layer.
+///
+/// # Safety
+/// `iface` must either be null or point to a valid writable `VkNegotiateLayerInterface`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vkNegotiateLoaderLayerInterfaceVersion(
+    iface: *mut VkNegotiateLayerInterface,
+) -> i32 {
+    if iface.is_null() {
+        return -3; // VK_ERROR_INITIALIZATION_FAILED
+    }
+    // SAFETY: Caller (Vulkan loader) guarantees `iface` is valid and aligned for write.
+    unsafe {
+        (*iface).loader_layer_interface_version = (*iface).loader_layer_interface_version.min(2);
+        (*iface).pfn_get_instance_proc_addr = Some(vk_get_instance_proc_addr);
+        (*iface).pfn_get_device_proc_addr = Some(vk_get_device_proc_addr);
+    }
+    0 // VK_SUCCESS
+}
+
+/// Minimal exported instance proc lookup (returns null for pass-through functions).
+///
+/// # Safety
+/// Conforms to Vulkan's `PFN_vkGetInstanceProcAddr` ABI; never dereferences invalid pointers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vk_get_instance_proc_addr(
+    _instance: *mut c_void,
+    _name: *const c_char,
+) -> *const c_void {
+    std::ptr::null()
+}
+
+/// Minimal exported device proc lookup (returns null for pass-through functions).
+///
+/// # Safety
+/// Conforms to Vulkan's `PFN_vkGetDeviceProcAddr` ABI; never dereferences invalid pointers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vk_get_device_proc_addr(
+    _device: *mut c_void,
+    _name: *const c_char,
+) -> *const c_void {
+    std::ptr::null()
+}
+
 /// Convert a microsecond frametime sample into an instantaneous `FrameTelemetry`.
 pub fn sample_to_telemetry(frametime_us: u32) -> FrameTelemetry {
     if frametime_us == 0 {
@@ -62,12 +121,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shm_header_and_channel_work() {
+    fn shm_header_channel_and_vk_negotiation_work() {
         let hdr = VkShmHeader::new(42);
         assert!(hdr.is_valid());
         let (mut p, mut c) = new_frametime_channel();
         p.push(16_667).unwrap();
         let tel = sample_to_telemetry(c.pop().unwrap());
         assert!((tel.fps - 60.0).abs() < 0.2);
+
+        let mut iface = VkNegotiateLayerInterface {
+            s_type: 0,
+            p_next: std::ptr::null(),
+            loader_layer_interface_version: 2,
+            pfn_get_instance_proc_addr: None,
+            pfn_get_device_proc_addr: None,
+            pfn_get_physical_device_proc_addr: std::ptr::null(),
+        };
+        // SAFETY: `iface` is a valid stack-allocated struct.
+        let rc = unsafe { vkNegotiateLoaderLayerInterfaceVersion(&mut iface) };
+        assert_eq!(rc, 0);
+        assert!(iface.pfn_get_instance_proc_addr.is_some());
+        assert!(iface.pfn_get_device_proc_addr.is_some());
     }
 }

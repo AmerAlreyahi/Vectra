@@ -239,6 +239,15 @@ pub(crate) enum Message {
     ApplyRecommendedUndervolt,
     ResetVfCurve,
     SelectFanPreset(u8),
+    CurvePointDrag {
+        idx: usize,
+        normalized_y: f32,
+        shift_all: bool,
+    },
+    CurveNudge {
+        idx: usize,
+        delta: i32,
+    },
     FlattenFromPoint(usize),
     ApplyActiveCurve,
     // OSD & Sensors view
@@ -856,6 +865,52 @@ impl AetherApp {
                     _ => FanCurve::balanced_default(),
                 };
             }
+            Message::CurvePointDrag {
+                idx,
+                normalized_y,
+                shift_all,
+            } => {
+                let ny = normalized_y.clamp(0.0, 1.0);
+                match self.curve_tab {
+                    CurveTab::Vf => {
+                        let target_mhz = (1000.0 + ny * 1200.0).round() as u32;
+                        if shift_all {
+                            if let Some(pt) = self.vf_curve.points().get(idx) {
+                                let delta = target_mhz as i32 - (pt.freq_khz / 1000) as i32;
+                                self.vf_curve.shift_mhz(delta);
+                            }
+                        } else {
+                            self.vf_curve.set_point_mhz(idx, target_mhz);
+                        }
+                    }
+                    CurveTab::Fan => {
+                        let mut pts = self.fan_curve.points().to_vec();
+                        if let Some(pt) = pts.get_mut(idx) {
+                            pt.duty_pct = (ny * 100.0).round().clamp(0.0, 100.0) as u8;
+                        }
+                        if let Ok(updated) = FanCurve::new(pts) {
+                            self.fan_curve = updated;
+                        }
+                    }
+                }
+            }
+            Message::CurveNudge { idx, delta } => match self.curve_tab {
+                CurveTab::Vf => {
+                    if let Some(pt) = self.vf_curve.points().get(idx) {
+                        let next = ((pt.freq_khz / 1000) as i32 + delta * 5).max(100) as u32;
+                        self.vf_curve.set_point_mhz(idx, next);
+                    }
+                }
+                CurveTab::Fan => {
+                    let mut pts = self.fan_curve.points().to_vec();
+                    if let Some(pt) = pts.get_mut(idx) {
+                        pt.duty_pct = (pt.duty_pct as i32 + delta * 2).clamp(0, 100) as u8;
+                    }
+                    if let Ok(updated) = FanCurve::new(pts) {
+                        self.fan_curve = updated;
+                    }
+                }
+            },
             Message::FlattenFromPoint(idx) => {
                 self.vf_curve.flatten_from(idx);
             }

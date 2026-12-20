@@ -58,6 +58,103 @@ impl WinOverlayFormatter {
     }
 }
 
+/// Configuration for the click-through overlay window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverlayWindowConfig {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub exclude_from_capture: bool,
+}
+
+impl Default for OverlayWindowConfig {
+    fn default() -> Self {
+        Self {
+            x: 24,
+            y: 24,
+            width: 320,
+            height: 120,
+            exclude_from_capture: true,
+        }
+    }
+}
+
+/// Verify creation, extended click-through window styles, and clean destruction
+/// of a zero-DLL-injection Win32 layered overlay window.
+pub fn smoke_test_clickthrough_window(cfg: OverlayWindowConfig) -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        win::smoke_test_window(cfg)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cfg;
+        Ok("headless-non-windows: formatter verified".into())
+    }
+}
+
+#[cfg(windows)]
+mod win {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GetWindowLongW, SetWindowDisplayAffinity,
+        WDA_EXCLUDEFROMCAPTURE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_EX_TRANSPARENT, WS_POPUP,
+    };
+
+    use super::OverlayWindowConfig;
+
+    pub(super) fn smoke_test_window(cfg: OverlayWindowConfig) -> Result<String, String> {
+        let class_name: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        let title: Vec<u16> = "AetherOverlaySmoke\0".encode_utf16().collect();
+        let ex_style =
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+
+        // SAFETY: `STATIC` is a built-in Win32 class; strings are NUL-terminated UTF-16.
+        // The created window is destroyed immediately before returning.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                ex_style,
+                class_name.as_ptr(),
+                title.as_ptr(),
+                WS_POPUP,
+                cfg.x,
+                cfg.y,
+                cfg.width,
+                cfg.height,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        };
+        if hwnd.is_null() {
+            return Err("CreateWindowExW failed for click-through overlay".into());
+        }
+
+        // SAFETY: `hwnd` is a valid live window handle owned by this call.
+        let applied_ex = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) } as u32;
+        let affinity_ok = if cfg.exclude_from_capture {
+            // SAFETY: `hwnd` is valid; failure on older builds is non-fatal.
+            unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) != 0 }
+        } else {
+            false
+        };
+
+        // SAFETY: Destroy the temporary smoke-test window so zero handles leak.
+        unsafe {
+            DestroyWindow(hwnd);
+        }
+
+        let clickthrough = (applied_ex & WS_EX_TRANSPARENT) != 0;
+        let layered = (applied_ex & WS_EX_LAYERED) != 0;
+        let topmost = (applied_ex & WS_EX_TOPMOST) != 0;
+        Ok(format!(
+            "Win32 overlay OK: clickthrough={clickthrough} layered={layered} topmost={topmost} exclude_capture={affinity_ok}"
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

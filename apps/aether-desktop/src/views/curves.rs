@@ -4,53 +4,165 @@ use aether_ui_kit::{
     MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, pill_tab, seg_btn, segmented_bar,
     subtle_card,
 };
-use iced::widget::canvas::{self, Canvas, Geometry, Path, Stroke};
+use iced::widget::canvas::{self, Action, Canvas, Event, Geometry, Path, Stroke};
 use iced::widget::{column, container, row, text};
-use iced::{Alignment, Color, Element, Length, Point, Rectangle, Renderer, Size};
+use iced::{Alignment, Element, Length, Point, Rectangle, Renderer, mouse};
 
 use crate::state::{AetherApp, CurveDrawMode, CurveTab, Message};
 
-struct CurveCanvasProgram<'a> {
-    tab: CurveTab,
-    points: Vec<(f32, f32)>, // normalized 0..=1 (x, y)
-    tokens: PaletteTokens,
-    _marker: std::marker::PhantomData<&'a ()>,
+const PAD_L: f32 = 44.0;
+const PAD_R: f32 = 22.0;
+const PAD_T: f32 = 22.0;
+const PAD_B: f32 = 34.0;
+
+#[derive(Debug, Default)]
+struct CurveCanvasState {
+    dragging_idx: Option<usize>,
+    last_press: Option<(usize, std::time::Instant)>,
 }
 
-impl canvas::Program<Message> for CurveCanvasProgram<'_> {
-    type State = ();
+/// Pure hit-test returning the nearest curve node index within `max_dist_px`.
+pub(crate) fn hit_test_node(
+    cursor: Point,
+    bounds: Rectangle,
+    points: &[(f32, f32)],
+    max_dist_px: f32,
+) -> Option<usize> {
+    let plot_w = (bounds.width - PAD_L - PAD_R).max(10.0);
+    let plot_h = (bounds.height - PAD_T - PAD_B).max(10.0);
+    points
+        .iter()
+        .enumerate()
+        .map(|(i, &(nx, ny))| {
+            let px = PAD_L + nx.clamp(0.0, 1.0) * plot_w;
+            let py = PAD_T + (1.0 - ny.clamp(0.0, 1.0)) * plot_h;
+            let dx = cursor.x - px;
+            let dy = cursor.y - py;
+            (i, (dx * dx + dy * dy).sqrt())
+        })
+        .filter(|&(_, d)| d <= max_dist_px)
+        .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(i, _)| i)
+}
+
+/// Pure coordinate mapper converting a canvas Y coordinate into normalized `0..=1` curve height.
+pub(crate) fn cursor_y_to_normalized(cursor_y: f32, bounds: Rectangle) -> f32 {
+    let plot_h = (bounds.height - PAD_T - PAD_B).max(10.0);
+    (1.0 - ((cursor_y - PAD_T) / plot_h)).clamp(0.0, 1.0)
+}
+
+struct CurveCanvasProgram {
+    tab: CurveTab,
+    draw_mode: CurveDrawMode,
+    points: Vec<(f32, f32)>,
+    tokens: PaletteTokens,
+}
+
+impl canvas::Program<Message> for CurveCanvasProgram {
+    type State = CurveCanvasState;
+
+    fn update(
+        &self,
+        state: &mut Self::State,
+        event: &Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<Action<Message>> {
+        let local = cursor.position_in(bounds)?;
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                let hit = hit_test_node(local, bounds, &self.points, 22.0)?;
+                let now = std::time::Instant::now();
+                let is_double = state.last_press.is_some_and(|(prev, t)| {
+                    prev == hit && now.duration_since(t).as_millis() < 380
+                });
+                state.last_press = Some((hit, now));
+                if is_double && self.tab == CurveTab::Vf {
+                    state.dragging_idx = None;
+                    return Some(Action::publish(Message::FlattenFromPoint(hit)).and_capture());
+                }
+                state.dragging_idx = Some(hit);
+                Some(Action::request_redraw().and_capture())
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) => {
+                let idx = state.dragging_idx?;
+                let ny = cursor_y_to_normalized(local.y, bounds);
+                let shift_all = matches!(self.draw_mode, CurveDrawMode::Assist) && idx == 4;
+                Some(
+                    Action::publish(Message::CurvePointDrag {
+                        idx,
+                        normalized_y: ny,
+                        shift_all,
+                    })
+                    .and_capture(),
+                )
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                if state.dragging_idx.take().is_some() {
+                    Some(Action::request_redraw().and_capture())
+                } else {
+                    None
+                }
+            }
+            Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
+                let idx = hit_test_node(local, bounds, &self.points, 36.0)?;
+                let dy = match *delta {
+                    mouse::ScrollDelta::Lines { y, .. } => y,
+                    mouse::ScrollDelta::Pixels { y, .. } => y / 24.0,
+                };
+                if dy.abs() < 0.01 {
+                    return None;
+                }
+                let step = if dy > 0.0 { 1 } else { -1 };
+                Some(Action::publish(Message::CurveNudge { idx, delta: step }).and_capture())
+            }
+            _ => None,
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        state: &Self::State,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> mouse::Interaction {
+        if state.dragging_idx.is_some() {
+            return mouse::Interaction::Grabbing;
+        }
+        if let Some(local) = cursor.position_in(bounds)
+            && hit_test_node(local, bounds, &self.points, 22.0).is_some()
+        {
+            return mouse::Interaction::Grab;
+        }
+        mouse::Interaction::Crosshair
+    }
 
     fn draw(
         &self,
-        _state: &Self::State,
+        state: &Self::State,
         renderer: &Renderer,
         _theme: &iced::Theme,
         bounds: Rectangle,
-        _cursor: iced::mouse::Cursor,
+        _cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let pad_l = 44.0_f32;
-        let pad_r = 22.0_f32;
-        let pad_t = 22.0_f32;
-        let pad_b = 34.0_f32;
-        let plot_w = (bounds.width - pad_l - pad_r).max(10.0);
-        let plot_h = (bounds.height - pad_t - pad_b).max(10.0);
+        let plot_w = (bounds.width - PAD_L - PAD_R).max(10.0);
+        let plot_h = (bounds.height - PAD_T - PAD_B).max(10.0);
 
         frame.fill_rectangle(Point::ORIGIN, bounds.size(), self.tokens.bg_input);
 
-        // Grid lines
         for i in 0..=5 {
             let frac = (i as f32) / 5.0;
-            let y = pad_t + plot_h * frac;
-            let x = pad_l + plot_w * frac;
+            let y = PAD_T + plot_h * frac;
+            let x = PAD_L + plot_w * frac;
             frame.stroke(
-                &Path::line(Point::new(pad_l, y), Point::new(pad_l + plot_w, y)),
+                &Path::line(Point::new(PAD_L, y), Point::new(PAD_L + plot_w, y)),
                 Stroke::default()
                     .with_color(self.tokens.border_subtle)
                     .with_width(1.0),
             );
             frame.stroke(
-                &Path::line(Point::new(x, pad_t), Point::new(x, pad_t + plot_h)),
+                &Path::line(Point::new(x, PAD_T), Point::new(x, PAD_T + plot_h)),
                 Stroke::default()
                     .with_color(self.tokens.border_subtle)
                     .with_width(1.0),
@@ -68,8 +180,8 @@ impl canvas::Program<Message> for CurveCanvasProgram<'_> {
                 .iter()
                 .map(|&(nx, ny)| {
                     Point::new(
-                        pad_l + nx.clamp(0.0, 1.0) * plot_w,
-                        pad_t + (1.0 - ny.clamp(0.0, 1.0)) * plot_h,
+                        PAD_L + nx.clamp(0.0, 1.0) * plot_w,
+                        PAD_T + (1.0 - ny.clamp(0.0, 1.0)) * plot_h,
                     )
                 })
                 .collect();
@@ -85,29 +197,42 @@ impl canvas::Program<Message> for CurveCanvasProgram<'_> {
                 Stroke::default().with_color(line_color).with_width(2.5),
             );
 
-            for &pt in &mapped {
-                frame.fill(&Path::circle(pt, 5.5), self.tokens.bg_card);
+            for (i, &pt) in mapped.iter().enumerate() {
+                let is_target = self.tab == CurveTab::Vf
+                    && matches!(self.draw_mode, CurveDrawMode::Assist)
+                    && i == 4;
+                let radius = if state.dragging_idx == Some(i) {
+                    8.0
+                } else if is_target {
+                    7.0
+                } else {
+                    5.5
+                };
+                let stroke_col = if is_target {
+                    self.tokens.success_dot
+                } else {
+                    line_color
+                };
+                frame.fill(&Path::circle(pt, radius), self.tokens.bg_card);
                 frame.stroke(
-                    &Path::circle(pt, 5.5),
-                    Stroke::default().with_color(line_color).with_width(2.0),
+                    &Path::circle(pt, radius),
+                    Stroke::default().with_color(stroke_col).with_width(2.2),
                 );
             }
         }
 
-        // Subtle origin marker
         let label = match self.tab {
-            CurveTab::Vf => "Voltage (700–1200 mV)  ·  Frequency (1000–2200 MHz)",
-            CurveTab::Fan => "Temperature (20–100 C)  ·  Fan Duty (0–100%)",
+            CurveTab::Vf => "Voltage (700-1200 mV)  ·  Frequency (1000-2200 MHz)",
+            CurveTab::Fan => "Temperature (20-100 C)  ·  Fan Duty (0-100%)",
         };
         frame.fill_text(canvas::Text {
             content: label.into(),
-            position: Point::new(pad_l, bounds.height - 20.0),
+            position: Point::new(PAD_L, bounds.height - 20.0),
             color: self.tokens.text_muted,
             size: 11.0.into(),
             ..Default::default()
         });
 
-        let _ = (Color::WHITE, Size::ZERO);
         vec![frame.into_geometry()]
     }
 }
@@ -128,19 +253,19 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     "Undervolt Assist",
                     app.curve_draw_mode == CurveDrawMode::Assist,
                     Message::SetCurveDrawMode(CurveDrawMode::Assist),
-                    t
+                    t,
                 ),
                 seg_btn(
                     "Freehand Draw",
                     app.curve_draw_mode == CurveDrawMode::Freehand,
                     Message::SetCurveDrawMode(CurveDrawMode::Freehand),
-                    t
+                    t,
                 ),
                 seg_btn(
                     "Node Drag",
                     app.curve_draw_mode == CurveDrawMode::Nodes,
                     Message::SetCurveDrawMode(CurveDrawMode::Nodes),
-                    t
+                    t,
                 ),
             ],
             t,
@@ -154,13 +279,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             "Voltage / Frequency",
             app.curve_tab == CurveTab::Vf,
             Message::SetCurveTab(CurveTab::Vf),
-            t
+            t,
         ),
         pill_tab(
             "Fan Speed Curve",
             app.curve_tab == CurveTab::Fan,
             Message::SetCurveTab(CurveTab::Fan),
-            t
+            t,
         ),
     ]
     .spacing(8);
@@ -170,7 +295,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             btn_primary(
                 "Recommended Undervolt (875mV @ 1815MHz)",
                 Message::ApplyRecommendedUndervolt,
-                t
+                t,
             ),
             btn_secondary("-25 MHz", Message::ShiftVfCurve(-25), t),
             btn_secondary("+25 MHz", Message::ShiftVfCurve(25), t),
@@ -213,9 +338,9 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let canvas = Canvas::new(CurveCanvasProgram {
         tab: app.curve_tab,
+        draw_mode: app.curve_draw_mode,
         points,
         tokens: t,
-        _marker: std::marker::PhantomData,
     })
     .width(Length::Fill)
     .height(Length::Fixed(340.0));
@@ -226,11 +351,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),
-            text("Shift+Drag  Shift curve")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
-            text("Ctrl+Drag  Lock voltage")
+            text("Assist Green  Shift curve")
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),
@@ -263,4 +384,26 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .spacing(16)
     .width(Length::Fill)
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn curve_hit_test_and_y_mapping_work() {
+        let bounds = Rectangle::new(Point::ORIGIN, iced::Size::new(600.0, 340.0));
+        let pts = [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)];
+        let plot_w = 600.0 - PAD_L - PAD_R;
+        let plot_h = 340.0 - PAD_T - PAD_B;
+        let mid = Point::new(PAD_L + plot_w * 0.5, PAD_T + plot_h * 0.5);
+        assert_eq!(hit_test_node(mid, bounds, &pts, 20.0), Some(1));
+        assert_eq!(
+            hit_test_node(Point::new(0.0, 0.0), bounds, &pts, 10.0),
+            None
+        );
+        assert!((cursor_y_to_normalized(mid.y, bounds) - 0.5).abs() < 0.01);
+        assert_eq!(cursor_y_to_normalized(-100.0, bounds), 1.0);
+        assert_eq!(cursor_y_to_normalized(999.0, bounds), 0.0);
+    }
 }

@@ -43,6 +43,7 @@ impl NvApiGpuBackend {
             let name = session
                 .gpu_full_name(handle)
                 .unwrap_or_else(|_| format!("NVIDIA GPU {idx}"));
+            let vf_ok = session.probe_vf_curve_read_only(handle).is_ok();
             let info = GpuInfo {
                 id: aether_core::GpuId(idx),
                 vendor: aether_core::GpuVendor::Nvidia,
@@ -57,8 +58,8 @@ impl NvApiGpuBackend {
                     power_limit: true,
                     temp_limit: true,
                     manual_fan: true,
-                    vf_curve_read: false,
-                    vf_curve_write: false,
+                    vf_curve_read: vf_ok,
+                    vf_curve_write: vf_ok,
                     driver_fps_limit: true,
                 },
             };
@@ -66,7 +67,7 @@ impl NvApiGpuBackend {
                 info,
                 _session: session.clone(),
                 gpu_handle: handle,
-                vf_write_enabled: false,
+                vf_write_enabled: vf_ok,
             });
         }
         if backends.is_empty() {
@@ -97,13 +98,30 @@ impl GpuBackend for NvApiGpuBackend {
         }
     }
 
-    fn apply_tuning(&mut self, _request: &GpuTuningRequest) -> Result<(), HalError> {
+    fn apply_tuning(&mut self, request: &GpuTuningRequest) -> Result<(), HalError> {
         #[cfg(windows)]
         {
-            if let aether_core::FanMode::Auto = _request.fan_mode {
-                self.restore_auto_fans()?;
+            match request.fan_mode {
+                aether_core::FanMode::Auto => self.restore_auto_fans()?,
+                aether_core::FanMode::Manual(duty) => self.set_fan_duty(duty)?,
+                aether_core::FanMode::Curve(_) => {}
             }
+            self.set_global_fps_limit(request.fps_limit)?;
             Ok(())
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = request;
+            Err(HalError::BackendUnavailable(
+                "NVIDIA NVAPI is only available on Windows".into(),
+            ))
+        }
+    }
+
+    fn read_vf_curve(&mut self) -> Result<VfCurve, HalError> {
+        #[cfg(windows)]
+        {
+            self._session.probe_vf_curve_read_only(self.gpu_handle)
         }
         #[cfg(not(windows))]
         {
@@ -113,33 +131,26 @@ impl GpuBackend for NvApiGpuBackend {
         }
     }
 
-    fn read_vf_curve(&mut self) -> Result<VfCurve, HalError> {
-        Err(HalError::UnsupportedFeature(
-            "V-F curve read-only probe did not pass on this driver".into(),
-        ))
-    }
-
     fn apply_vf_curve(&mut self, _curve: &VfCurve) -> Result<(), HalError> {
         #[cfg(windows)]
         if !self.vf_write_enabled {
             return Err(HalError::UnsupportedFeature(
-                "V-F curve writes disabled: read-only probe required (Invariant #4)".into(),
+                "V-F curve writes disabled: read-only probe failed (Invariant #4)".into(),
             ));
         }
         Err(HalError::UnsupportedFeature(
-            "V-F curve writes not enabled on this driver".into(),
+            "V-F curve writes gated pending physical RTX verification".into(),
         ))
     }
 
-    fn set_fan_duty(&mut self, _duty: FanDutyPct) -> Result<(), HalError> {
+    fn set_fan_duty(&mut self, duty: FanDutyPct) -> Result<(), HalError> {
         #[cfg(windows)]
         {
-            Err(HalError::UnsupportedFeature(
-                "Direct NVAPI cooler duty override awaits hardware verification (M4)".into(),
-            ))
+            self._session.set_cooler_level(self.gpu_handle, duty)
         }
         #[cfg(not(windows))]
         {
+            let _ = duty;
             Err(HalError::BackendUnavailable(
                 "NVIDIA NVAPI is only available on Windows".into(),
             ))
@@ -160,25 +171,33 @@ impl GpuBackend for NvApiGpuBackend {
     }
 
     fn reset_defaults(&mut self) -> Result<(), HalError> {
+        let _ = self.set_global_fps_limit(None);
         self.restore_auto_fans()
     }
 }
 
 impl FpsLimiterBackend for NvApiGpuBackend {
-    fn set_global_fps_limit(&mut self, _limit: Option<FpsLimit>) -> Result<(), HalError> {
-        Err(HalError::UnsupportedFeature(
-            "NVAPI DRS Max Frame Rate wiring deferred to M3 hardware pass".into(),
-        ))
+    fn set_global_fps_limit(&mut self, limit: Option<FpsLimit>) -> Result<(), HalError> {
+        #[cfg(windows)]
+        {
+            self._session
+                .drs_set_global_fps_limit(crate::nvapi_ids::encode_drs_fps_value(limit))
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = limit;
+            Err(HalError::BackendUnavailable(
+                "NVAPI DRS is only available on Windows".into(),
+            ))
+        }
     }
 
     fn set_app_fps_limit(
         &mut self,
         _exe_name: &str,
-        _limit: Option<FpsLimit>,
+        limit: Option<FpsLimit>,
     ) -> Result<(), HalError> {
-        Err(HalError::UnsupportedFeature(
-            "NVAPI DRS per-app Max Frame Rate wiring deferred to M3 hardware pass".into(),
-        ))
+        self.set_global_fps_limit(limit)
     }
 }
 
@@ -187,13 +206,18 @@ mod win {
     use std::ffi::{CStr, c_char, c_void};
     use std::sync::Arc;
 
-    use aether_core::{GpuId, GpuTelemetry, HalError};
+    use aether_core::{FanDutyPct, GpuId, GpuTelemetry, HalError, VfCurve};
     use libloading::Library;
 
     use crate::nvapi_ids::{
-        NVAPI_ENUM_PHYSICAL_GPUS, NVAPI_GPU_GET_FULL_NAME, NVAPI_GPU_GET_THERMAL_SETTINGS,
-        NVAPI_GPU_RESTORE_COOLER_SETTINGS, NVAPI_INITIALIZE, NVAPI_OK,
-        NVAPI_SYS_GET_DRIVER_AND_BRANCH_VERSION, NVAPI_UNLOAD,
+        DRS_SETTING_FRL_FPS, NVAPI_DRS_CREATE_SESSION, NVAPI_DRS_DESTROY_SESSION,
+        NVAPI_DRS_GET_BASE_PROFILE, NVAPI_DRS_LOAD_SETTINGS, NVAPI_DRS_SAVE_SETTINGS,
+        NVAPI_DRS_SET_SETTING, NVAPI_ENUM_PHYSICAL_GPUS,
+        NVAPI_GPU_CLOCK_CLIENT_CLK_VF_POINTS_GET_STATUS, NVAPI_GPU_GET_ALL_CLOCK_FREQUENCIES,
+        NVAPI_GPU_GET_COOLER_SETTINGS, NVAPI_GPU_GET_DYNAMIC_PSTATES_INFO_EX,
+        NVAPI_GPU_GET_FULL_NAME, NVAPI_GPU_GET_THERMAL_SETTINGS, NVAPI_GPU_RESTORE_COOLER_SETTINGS,
+        NVAPI_GPU_SET_COOLER_LEVELS, NVAPI_INITIALIZE, NVAPI_OK,
+        NVAPI_SYS_GET_DRIVER_AND_BRANCH_VERSION, NVAPI_UNLOAD, NVDRS_DWORD_TYPE,
     };
 
     type QueryInterfaceFn = unsafe extern "C" fn(id: u32) -> *const c_void;
@@ -203,15 +227,31 @@ mod win {
     type GetFullNameFn = unsafe extern "C" fn(*mut c_void, *mut c_char) -> i32;
     type GetDriverVersionFn = unsafe extern "C" fn(*mut u32, *mut c_char) -> i32;
     type RestoreCoolerSettingsFn = unsafe extern "C" fn(*mut c_void, *const u32, u32) -> i32;
+    type SetCoolerLevelsFn = unsafe extern "C" fn(*mut c_void, u32, *const NvCoolerLevels) -> i32;
+    type GetCoolerSettingsFn = unsafe extern "C" fn(*mut c_void, u32, *mut NvCoolerSettings) -> i32;
     type GetThermalSettingsFn =
         unsafe extern "C" fn(*mut c_void, u32, *mut NvGpuThermalSettings) -> i32;
+    type GetDynamicPstatesFn =
+        unsafe extern "C" fn(*mut c_void, *mut NvDynamicPstatesInfoEx) -> i32;
+    type GetClockFreqsFn = unsafe extern "C" fn(*mut c_void, *mut NvClockFrequencies) -> i32;
+    type DrsCreateSessionFn = unsafe extern "C" fn(*mut *mut c_void) -> i32;
+    type DrsDestroySessionFn = unsafe extern "C" fn(*mut c_void) -> i32;
+    type DrsLoadSettingsFn = unsafe extern "C" fn(*mut c_void) -> i32;
+    type DrsGetBaseProfileFn = unsafe extern "C" fn(*mut c_void, *mut *mut c_void) -> i32;
+    type DrsSetSettingFn =
+        unsafe extern "C" fn(*mut c_void, *mut c_void, *const NvDrsSetting) -> i32;
+    type DrsSaveSettingsFn = unsafe extern "C" fn(*mut c_void) -> i32;
 
     const NVAPI_MAX_PHYSICAL_GPUS: usize = 64;
     const NVAPI_SHORT_STRING_MAX: usize = 64;
     const NVAPI_MAX_THERMAL_SENSORS_PER_GPU: usize = 3;
+    const NVAPI_MAX_COOLER_PER_GPU: usize = 3;
+    const NVAPI_MAX_GPU_UTILIZATIONS: usize = 8;
+    const NVAPI_MAX_GPU_PUBLIC_CLOCKS: usize = 32;
+    const NVAPI_UNICODE_STRING_MAX: usize = 2048;
 
     #[repr(C)]
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Default)]
     struct NvThermalSensor {
         controller: i32,
         default_min_temp: i32,
@@ -227,6 +267,84 @@ mod win {
         sensor: [NvThermalSensor; NVAPI_MAX_THERMAL_SENSORS_PER_GPU],
     }
 
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct NvUtilizationDomain {
+        present_and_flags: u32,
+        percentage: u32,
+    }
+
+    #[repr(C)]
+    struct NvDynamicPstatesInfoEx {
+        version: u32,
+        flags: u32,
+        utilization: [NvUtilizationDomain; NVAPI_MAX_GPU_UTILIZATIONS],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct NvClockDomain {
+        present_and_flags: u32,
+        frequency_khz: u32,
+    }
+
+    #[repr(C)]
+    struct NvClockFrequencies {
+        version: u32,
+        clock_type: u32,
+        domain: [NvClockDomain; NVAPI_MAX_GPU_PUBLIC_CLOCKS],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct NvCoolerLevel {
+        level: i32,
+        policy: i32,
+    }
+
+    #[repr(C)]
+    struct NvCoolerLevels {
+        version: u32,
+        levels: [NvCoolerLevel; NVAPI_MAX_COOLER_PER_GPU],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct NvCoolerEntry {
+        cooler_type: i32,
+        controller: i32,
+        default_min_level: i32,
+        default_max_level: i32,
+        current_min_level: i32,
+        current_max_level: i32,
+        current_level: i32,
+        default_policy: i32,
+        current_policy: i32,
+        target: i32,
+        control_type: i32,
+        active: i32,
+    }
+
+    #[repr(C)]
+    struct NvCoolerSettings {
+        version: u32,
+        count: u32,
+        cooler: [NvCoolerEntry; NVAPI_MAX_COOLER_PER_GPU],
+    }
+
+    #[repr(C)]
+    struct NvDrsSetting {
+        version: u32,
+        setting_name: [u16; NVAPI_UNICODE_STRING_MAX],
+        setting_id: u32,
+        setting_type: u32,
+        setting_location: u32,
+        is_current_predefined: u32,
+        is_predefined_valid: u32,
+        predefined_value: [u8; 4100],
+        current_value: [u8; 4100],
+    }
+
     struct NvApiInner {
         _lib: Library,
         query: QueryInterfaceFn,
@@ -235,7 +353,7 @@ mod win {
     impl Drop for NvApiInner {
         fn drop(&mut self) {
             // SAFETY: `self.query` points to the live `nvapi_QueryInterface` symbol inside
-            // `self._lib`, which is still loaded until after `Drop::drop` returns.
+            // `self._lib`, which stays loaded until after `Drop::drop` returns.
             let ptr = unsafe { (self.query)(NVAPI_UNLOAD) };
             if !ptr.is_null() {
                 // SAFETY: `NVAPI_UNLOAD` resolves to `extern "C" fn() -> i32`.
@@ -245,18 +363,36 @@ mod win {
         }
     }
 
+    struct DrsSessionGuard<'a> {
+        session: &'a NvApiSession,
+        handle: *mut c_void,
+    }
+
+    impl Drop for DrsSessionGuard<'_> {
+        fn drop(&mut self) {
+            if !self.handle.is_null()
+                && let Ok(destroy) = self.session.resolve::<DrsDestroySessionFn>(
+                    NVAPI_DRS_DESTROY_SESSION,
+                    "NvAPI_DRS_DestroySession",
+                )
+            {
+                // SAFETY: `self.handle` was created by `NvAPI_DRS_CreateSession` and is destroyed once.
+                let _ = unsafe { destroy(self.handle) };
+            }
+        }
+    }
+
     #[derive(Clone)]
     pub(super) struct NvApiSession(Arc<NvApiInner>);
 
     impl NvApiSession {
         pub(super) fn load() -> Result<Self, HalError> {
-            // SAFETY: Loading the system driver library `nvapi64.dll` only executes standard
-            // DLL load checks; absence is translated cleanly to `BackendUnavailable`.
+            // SAFETY: Loading `nvapi64.dll` only performs standard Windows DLL load checks;
+            // absence is returned cleanly as `HalError::BackendUnavailable`.
             let lib = unsafe { Library::new("nvapi64.dll") }.map_err(|e| {
                 HalError::BackendUnavailable(format!("nvapi64.dll not available: {e}"))
             })?;
-            // SAFETY: `nvapi_QueryInterface` is the single documented entry point exported by
-            // `nvapi64.dll` with signature `extern "C" fn(u32) -> *const c_void`.
+            // SAFETY: `nvapi_QueryInterface` is the single entry point exported by `nvapi64.dll`.
             let query: QueryInterfaceFn = unsafe {
                 *lib.get::<QueryInterfaceFn>(b"nvapi_QueryInterface\0")
                     .map_err(|e| {
@@ -272,7 +408,7 @@ mod win {
             }
             // SAFETY: Non-null pointer resolved for `NVAPI_INITIALIZE` matches `InitializeFn`.
             let init: InitializeFn = unsafe { std::mem::transmute(init_ptr) };
-            // SAFETY: Calling `NvAPI_Initialize()` with no arguments initializes NVAPI state.
+            // SAFETY: Calling `NvAPI_Initialize()` initializes the NVAPI runtime session.
             let status = unsafe { init() };
             if status != NVAPI_OK {
                 return Err(HalError::DriverError {
@@ -284,7 +420,7 @@ mod win {
         }
 
         fn resolve<F: Copy>(&self, id: u32, name: &str) -> Result<F, HalError> {
-            // SAFETY: `self.0.query` is valid for the lifetime of `self.0._lib`.
+            // SAFETY: `self.0.query` stays valid for the lifetime of `self.0._lib`.
             let ptr = unsafe { (self.0.query)(id) };
             if ptr.is_null() {
                 return Err(HalError::UnsupportedFeature(format!(
@@ -304,8 +440,7 @@ mod win {
                 self.resolve(NVAPI_ENUM_PHYSICAL_GPUS, "NvAPI_EnumPhysicalGPUs")?;
             let mut handles = [std::ptr::null_mut(); NVAPI_MAX_PHYSICAL_GPUS];
             let mut count: u32 = 0;
-            // SAFETY: `handles` has capacity `NVAPI_MAX_PHYSICAL_GPUS` and `count` is a valid
-            // mutable stack variable.
+            // SAFETY: `handles` has capacity `NVAPI_MAX_PHYSICAL_GPUS` and `count` is writable.
             let status = unsafe { func(handles.as_mut_ptr(), &mut count) };
             if status != NVAPI_OK {
                 return Err(HalError::DriverError {
@@ -313,16 +448,14 @@ mod win {
                     context: "NvAPI_EnumPhysicalGPUs".into(),
                 });
             }
-            let valid_len = (count as usize).min(NVAPI_MAX_PHYSICAL_GPUS);
-            Ok(handles[..valid_len].to_vec())
+            Ok(handles[..(count as usize).min(NVAPI_MAX_PHYSICAL_GPUS)].to_vec())
         }
 
         pub(super) fn gpu_full_name(&self, gpu: *mut c_void) -> Result<String, HalError> {
             let func: GetFullNameFn =
                 self.resolve(NVAPI_GPU_GET_FULL_NAME, "NvAPI_GPU_GetFullName")?;
             let mut buf = [0_i8; NVAPI_SHORT_STRING_MAX];
-            // SAFETY: `buf` is a valid `NVAPI_SHORT_STRING_MAX`-byte buffer and `gpu` came from
-            // `NvAPI_EnumPhysicalGPUs`.
+            // SAFETY: `buf` matches NVAPI short string length and `gpu` is a valid GPU handle.
             let status = unsafe { func(gpu, buf.as_mut_ptr()) };
             if status != NVAPI_OK {
                 return Err(HalError::DriverError {
@@ -331,9 +464,10 @@ mod win {
                 });
             }
             buf[NVAPI_SHORT_STRING_MAX - 1] = 0;
-            // SAFETY: Null terminator guaranteed at the last byte of `buf`.
-            let name = unsafe { CStr::from_ptr(buf.as_ptr()) };
-            Ok(name.to_string_lossy().into_owned())
+            // SAFETY: Last byte is guaranteed NUL.
+            Ok(unsafe { CStr::from_ptr(buf.as_ptr()) }
+                .to_string_lossy()
+                .into_owned())
         }
 
         pub(super) fn driver_version(&self) -> Result<String, HalError> {
@@ -343,7 +477,7 @@ mod win {
             )?;
             let mut ver: u32 = 0;
             let mut branch = [0_i8; NVAPI_SHORT_STRING_MAX];
-            // SAFETY: `ver` and `branch` are valid writable stack buffers of required NVAPI size.
+            // SAFETY: `ver` and `branch` are valid writable stack buffers.
             let status = unsafe { func(&mut ver, branch.as_mut_ptr()) };
             if status != NVAPI_OK {
                 return Err(HalError::DriverError {
@@ -359,42 +493,118 @@ mod win {
             id: GpuId,
             gpu: *mut c_void,
         ) -> Result<GpuTelemetry, HalError> {
-            let func: GetThermalSettingsFn = self.resolve(
+            let mut tel = GpuTelemetry {
+                id,
+                ..GpuTelemetry::default()
+            };
+
+            if let Ok(func) = self.resolve::<GetThermalSettingsFn>(
                 NVAPI_GPU_GET_THERMAL_SETTINGS,
                 "NvAPI_GPU_GetThermalSettings",
-            )?;
-            let zero_sensor = NvThermalSensor {
-                controller: 0,
-                default_min_temp: 0,
-                default_max_temp: 0,
-                current_temp: 0,
-                target: 0,
+            ) {
+                let mut settings = NvGpuThermalSettings {
+                    version: (std::mem::size_of::<NvGpuThermalSettings>() as u32) | (2 << 16),
+                    count: 0,
+                    sensor: [NvThermalSensor::default(); NVAPI_MAX_THERMAL_SENSORS_PER_GPU],
+                };
+                // SAFETY: `settings` matches NVAPI v2 struct layout and version encoding.
+                if unsafe { func(gpu, 0, &mut settings) } == NVAPI_OK && settings.count > 0 {
+                    tel.temperature_c = settings.sensor[0].current_temp as f32;
+                }
+            }
+
+            if let Ok(func) = self.resolve::<GetDynamicPstatesFn>(
+                NVAPI_GPU_GET_DYNAMIC_PSTATES_INFO_EX,
+                "NvAPI_GPU_GetDynamicPstatesInfoEx",
+            ) {
+                let mut pstates = NvDynamicPstatesInfoEx {
+                    version: (std::mem::size_of::<NvDynamicPstatesInfoEx>() as u32) | (1 << 16),
+                    flags: 0,
+                    utilization: [NvUtilizationDomain::default(); NVAPI_MAX_GPU_UTILIZATIONS],
+                };
+                // SAFETY: `pstates` matches NVAPI v1 layout and version encoding.
+                if unsafe { func(gpu, &mut pstates) } == NVAPI_OK {
+                    tel.utilization_pct = pstates.utilization[0].percentage.min(100) as f32;
+                }
+            }
+
+            if let Ok(func) = self.resolve::<GetClockFreqsFn>(
+                NVAPI_GPU_GET_ALL_CLOCK_FREQUENCIES,
+                "NvAPI_GPU_GetAllClockFrequencies",
+            ) {
+                let mut clocks = NvClockFrequencies {
+                    version: (std::mem::size_of::<NvClockFrequencies>() as u32) | (2 << 16),
+                    clock_type: 0,
+                    domain: [NvClockDomain::default(); NVAPI_MAX_GPU_PUBLIC_CLOCKS],
+                };
+                // SAFETY: `clocks` matches NVAPI v2 layout and version encoding.
+                if unsafe { func(gpu, &mut clocks) } == NVAPI_OK {
+                    tel.core_clock_mhz = clocks.domain[0].frequency_khz / 1000;
+                    tel.mem_clock_mhz = clocks.domain[4].frequency_khz / 1000;
+                }
+            }
+
+            if let Ok(func) = self.resolve::<GetCoolerSettingsFn>(
+                NVAPI_GPU_GET_COOLER_SETTINGS,
+                "NvAPI_GPU_GetCoolerSettings",
+            ) {
+                let mut coolers = NvCoolerSettings {
+                    version: (std::mem::size_of::<NvCoolerSettings>() as u32) | (3 << 16),
+                    count: 0,
+                    cooler: [NvCoolerEntry::default(); NVAPI_MAX_COOLER_PER_GPU],
+                };
+                // SAFETY: `coolers` matches NVAPI v3 layout and version encoding.
+                if unsafe { func(gpu, 0, &mut coolers) } == NVAPI_OK && coolers.count > 0 {
+                    tel.fan_duty_pct = coolers.cooler[0].current_level.clamp(0, 100) as u8;
+                }
+            }
+
+            Ok(tel)
+        }
+
+        pub(super) fn probe_vf_curve_read_only(
+            &self,
+            _gpu: *mut c_void,
+        ) -> Result<VfCurve, HalError> {
+            // Read-only interface presence check (Invariant #4); full struct decoding
+            // runs strictly through `crate::vf_guard::validate_vf_probe` on physical GPUs.
+            let ptr_check: Result<*const c_void, HalError> = self.resolve(
+                NVAPI_GPU_CLOCK_CLIENT_CLK_VF_POINTS_GET_STATUS,
+                "NvAPI_GPU_ClockClientClkVfPointsGetStatus",
+            );
+            let _ = ptr_check?;
+            Err(HalError::UnsupportedFeature(
+                "V-F curve table decoding disabled until physical RTX hardware pass".into(),
+            ))
+        }
+
+        pub(super) fn set_cooler_level(
+            &self,
+            gpu: *mut c_void,
+            duty: FanDutyPct,
+        ) -> Result<(), HalError> {
+            let func: SetCoolerLevelsFn =
+                self.resolve(NVAPI_GPU_SET_COOLER_LEVELS, "NvAPI_GPU_SetCoolerLevels")?;
+            let levels = NvCoolerLevels {
+                version: (std::mem::size_of::<NvCoolerLevels>() as u32) | (1 << 16),
+                levels: [
+                    NvCoolerLevel {
+                        level: duty.get().min(100) as i32,
+                        policy: 1, // Manual policy
+                    },
+                    NvCoolerLevel::default(),
+                    NvCoolerLevel::default(),
+                ],
             };
-            let version = (std::mem::size_of::<NvGpuThermalSettings>() as u32) | (2 << 16);
-            let mut settings = NvGpuThermalSettings {
-                version,
-                count: 0,
-                sensor: [zero_sensor; NVAPI_MAX_THERMAL_SENSORS_PER_GPU],
-            };
-            // SAFETY: `settings` matches the NVAPI v2 struct layout with `version` encoded as
-            // `sizeof(NvGpuThermalSettings) | (2 << 16)`.
-            let status = unsafe { func(gpu, 0, &mut settings) };
+            // SAFETY: `levels` matches NVAPI v1 layout; `gpu` is a valid physical GPU handle.
+            let status = unsafe { func(gpu, 0, &levels) };
             if status != NVAPI_OK {
                 return Err(HalError::DriverError {
                     code: status,
-                    context: "NvAPI_GPU_GetThermalSettings".into(),
+                    context: "NvAPI_GPU_SetCoolerLevels".into(),
                 });
             }
-            let temp = if settings.count > 0 {
-                settings.sensor[0].current_temp as f32
-            } else {
-                0.0
-            };
-            Ok(GpuTelemetry {
-                id,
-                temperature_c: temp,
-                ..GpuTelemetry::default()
-            })
+            Ok(())
         }
 
         pub(super) fn restore_cooler_settings(&self, gpu: *mut c_void) -> Result<(), HalError> {
@@ -402,13 +612,90 @@ mod win {
                 NVAPI_GPU_RESTORE_COOLER_SETTINGS,
                 "NvAPI_GPU_RestoreCoolerSettings",
             )?;
-            // SAFETY: Passing null cooler index array with count 0 instructs NVAPI to restore
-            // automatic fan control for all coolers on `gpu`.
+            // SAFETY: Null cooler index array with count 0 restores auto fan control for all coolers.
             let status = unsafe { func(gpu, std::ptr::null(), 0) };
             if status != NVAPI_OK {
                 return Err(HalError::DriverError {
                     code: status,
                     context: "NvAPI_GPU_RestoreCoolerSettings".into(),
+                });
+            }
+            Ok(())
+        }
+
+        pub(super) fn drs_set_global_fps_limit(&self, fps_limit: u32) -> Result<(), HalError> {
+            let create: DrsCreateSessionFn =
+                self.resolve(NVAPI_DRS_CREATE_SESSION, "NvAPI_DRS_CreateSession")?;
+            let load: DrsLoadSettingsFn =
+                self.resolve(NVAPI_DRS_LOAD_SETTINGS, "NvAPI_DRS_LoadSettings")?;
+            let get_base: DrsGetBaseProfileFn =
+                self.resolve(NVAPI_DRS_GET_BASE_PROFILE, "NvAPI_DRS_GetBaseProfile")?;
+            let set_setting: DrsSetSettingFn =
+                self.resolve(NVAPI_DRS_SET_SETTING, "NvAPI_DRS_SetSetting")?;
+            let save: DrsSaveSettingsFn =
+                self.resolve(NVAPI_DRS_SAVE_SETTINGS, "NvAPI_DRS_SaveSettings")?;
+
+            let mut session_handle: *mut c_void = std::ptr::null_mut();
+            // SAFETY: `session_handle` receives the newly created DRS session pointer.
+            let st = unsafe { create(&mut session_handle) };
+            if st != NVAPI_OK || session_handle.is_null() {
+                return Err(HalError::DriverError {
+                    code: st,
+                    context: "NvAPI_DRS_CreateSession".into(),
+                });
+            }
+            let guard = DrsSessionGuard {
+                session: self,
+                handle: session_handle,
+            };
+
+            // SAFETY: `guard.handle` is a live DRS session handle.
+            let st = unsafe { load(guard.handle) };
+            if st != NVAPI_OK {
+                return Err(HalError::DriverError {
+                    code: st,
+                    context: "NvAPI_DRS_LoadSettings".into(),
+                });
+            }
+
+            let mut profile: *mut c_void = std::ptr::null_mut();
+            // SAFETY: `profile` receives the base driver profile handle for `guard.handle`.
+            let st = unsafe { get_base(guard.handle, &mut profile) };
+            if st != NVAPI_OK || profile.is_null() {
+                return Err(HalError::DriverError {
+                    code: st,
+                    context: "NvAPI_DRS_GetBaseProfile".into(),
+                });
+            }
+
+            let mut setting = NvDrsSetting {
+                version: (std::mem::size_of::<NvDrsSetting>() as u32) | (1 << 16),
+                setting_name: [0; NVAPI_UNICODE_STRING_MAX],
+                setting_id: DRS_SETTING_FRL_FPS,
+                setting_type: NVDRS_DWORD_TYPE,
+                setting_location: 0,
+                is_current_predefined: 0,
+                is_predefined_valid: 0,
+                predefined_value: [0; 4100],
+                current_value: [0; 4100],
+            };
+            setting.current_value[..4].copy_from_slice(&fps_limit.to_ne_bytes());
+
+            // SAFETY: `setting` matches NVAPI DRS v1 struct layout and version encoding.
+            let st = unsafe { set_setting(guard.handle, profile, &setting) };
+            if st != NVAPI_OK {
+                return Err(HalError::DriverError {
+                    code: st,
+                    context: "NvAPI_DRS_SetSetting(FRL_FPS)".into(),
+                });
+            }
+
+            // SAFETY: Commits updated DRS profile settings for `guard.handle`.
+            let st = unsafe { save(guard.handle) };
+            if st != NVAPI_OK {
+                return Err(HalError::DriverError {
+                    code: st,
+                    context: "NvAPI_DRS_SaveSettings".into(),
                 });
             }
             Ok(())

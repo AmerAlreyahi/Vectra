@@ -26,7 +26,14 @@ dependencies = [
  "aether-engine",
  "aether-hal-linux",
  "aether-hal-trait",
+ "aether-hal-win-amd",
+ "aether-hal-win-intel",
  "aether-hal-win-nvidia",
+ "aether-hal-win-sensors",
+ "aether-overlay-linux",
+ "aether-overlay-win",
+ "aether-telemetry-etw",
+ "aether-telemetry-linux-vk",
  "clap",
 ]
 
@@ -70,6 +77,7 @@ version = "0.1.0"
 dependencies = [
  "aether-core",
  "aether-hal-trait",
+ "libloading",
 ]
 
 [[package]]
@@ -85,6 +93,7 @@ version = "0.1.0"
 dependencies = [
  "aether-core",
  "aether-hal-trait",
+ "libloading",
 ]
 
 [[package]]
@@ -93,6 +102,7 @@ version = "0.1.0"
 dependencies = [
  "aether-core",
  "aether-hal-trait",
+ "libloading",
 ]
 
 [[package]]
@@ -110,6 +120,7 @@ version = "0.1.0"
 dependencies = [
  "aether-core",
  "aether-hal-trait",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -128,6 +139,7 @@ dependencies = [
  "aether-core",
  "arc-swap",
  "rtrb",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -136,6 +148,7 @@ version = "0.1.0"
 dependencies = [
  "aether-core",
  "rtrb",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

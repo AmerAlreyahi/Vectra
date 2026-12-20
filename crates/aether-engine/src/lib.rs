@@ -4,6 +4,7 @@
 pub mod app_filter;
 pub mod fan_controller;
 pub mod frametime;
+pub mod ipc;
 pub mod profiles;
 pub mod runtime;
 #[cfg(not(feature = "ms_store"))]
@@ -11,11 +12,13 @@ pub mod updater;
 pub mod watchdog;
 
 pub use app_filter::{
-    AppFilterDecision, BUILTIN_DENYLIST, DiscoveredGame, SmartAppFilter, parse_steam_appmanifest,
-    parse_steam_library_folders, scan_steam_root,
+    AppFilterDecision, AutoProfileSwitcher, BUILTIN_DENYLIST, DiscoveredGame, SmartAppFilter,
+    parse_steam_appmanifest, parse_steam_library_folders, scan_steam_root,
 };
+pub use arc_swap::ArcSwap as Bus;
 pub use fan_controller::FanController;
 pub use frametime::FrametimeTracker;
+pub use ipc::{IpcRequest, IpcResponse};
 pub use profiles::ProfileStore;
 pub use runtime::{EngineCmd, EngineEvent, EngineHandle};
 pub use watchdog::{OcWatchdog, WatchdogState};
@@ -239,5 +242,94 @@ mod tests {
         assert!(stats.fps > 90.0 && stats.fps < 100.0);
         assert!((stats.p1_low_fps - 50.0).abs() < 0.5);
         assert!((stats.p01_low_fps - 40.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn auto_profile_switcher_and_ipc_round_trip() {
+        let filter = SmartAppFilter::new(
+            vec![ProgramRule {
+                exe_name: "game.exe".into(),
+                display_name: "Game".into(),
+                category: "Game".into(),
+                overlay_state: OverlayState::Active,
+                profile_slot: Some(4),
+                fps_limit: Some(141),
+                user_override: false,
+            }],
+            true,
+        );
+        let mut sw = AutoProfileSwitcher::new(1, 3);
+        assert_eq!(sw.on_foreground(&filter, "chrome.exe", None), None);
+        assert_eq!(sw.on_foreground(&filter, "game.exe", None), Some(4));
+        assert_eq!(sw.on_foreground(&filter, "game.exe", None), None);
+        assert_eq!(sw.on_foreground(&filter, "Discord.exe", None), Some(1));
+
+        let path = temp_lock_path("ipc").with_file_name("aether_test.sock");
+        let p_srv = path.clone();
+        #[cfg(unix)]
+        let srv = std::thread::spawn(move || {
+            ipc::serve_once_unix(&p_srv, |req| match req {
+                IpcRequest::Status => IpcResponse::Status {
+                    version: "0.1.0".into(),
+                    active_profile: 3,
+                    watchdog_tripped: false,
+                },
+                _ => IpcResponse::Ok,
+            })
+            .unwrap();
+        });
+        #[cfg(not(unix))]
+        let srv = std::thread::spawn(move || {
+            ipc::serve_once_loopback(&p_srv, |req| match req {
+                IpcRequest::Status => IpcResponse::Status {
+                    version: "0.1.0".into(),
+                    active_profile: 3,
+                    watchdog_tripped: false,
+                },
+                _ => IpcResponse::Ok,
+            })
+            .unwrap();
+        });
+
+        for _ in 0..40 {
+            if path.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        #[cfg(unix)]
+        let resp = ipc::send_unix(&path, &IpcRequest::Status).unwrap();
+        #[cfg(not(unix))]
+        let resp = ipc::send_loopback(&path, &IpcRequest::Status).unwrap();
+        srv.join().unwrap();
+        assert!(matches!(
+            resp,
+            IpcResponse::Status {
+                active_profile: 3,
+                ..
+            }
+        ));
+    }
+
+    #[cfg(not(feature = "ms_store"))]
+    #[test]
+    fn updater_rejects_tampered_and_stages_verified_binary() {
+        use ed25519_dalek::{Signer, SigningKey};
+        let payload = b"authentic-aether-binary";
+        let digest = <sha2::Sha256 as sha2::Digest>::digest(payload);
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        let sk = SigningKey::from_bytes(&[9u8; 32]);
+        let pk = sk.verifying_key();
+        let sig = sk.sign(payload).to_bytes();
+
+        let dest = temp_lock_path("upd").with_file_name("staged.bin");
+        let _ = fs::remove_file(&dest);
+        assert!(
+            updater::stage_verified_update(b"tampered", &hex, &sig, pk.as_bytes(), &dest).is_err()
+        );
+        assert!(!dest.exists());
+        updater::stage_verified_update(payload, &hex, &sig, pk.as_bytes(), &dest).unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), payload);
+        let _ = fs::remove_file(&dest);
     }
 }

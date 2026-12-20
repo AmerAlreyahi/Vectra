@@ -1,0 +1,17 @@
+{
+  "file_format_version": "1.0.0",
+  "layer": {
+    "name": "VK_LAYER_AETHER_frametime",
+    "type": "GLOBAL",
+    "library_path": "libaether_telemetry_linux_vk.so",
+    "api_version": "1.3.0",
+    "implementation_version": "1",
+    "description": "Aether zero-overhead Vulkan frametime telemetry implicit layer",
+    "functions": {
+      "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion"
+    },
+    "disable_environment": {
+      "DISABLE_AETHER_VK_LAYER": "1"
+    }
+  }
+}

@@ -19,9 +19,16 @@ clap.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 aether-hal-win-nvidia.workspace = true
+aether-hal-win-amd.workspace = true
+aether-hal-win-intel.workspace = true
+aether-hal-win-sensors.workspace = true
+aether-telemetry-etw.workspace = true
+aether-overlay-win.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 aether-hal-linux.workspace = true
+aether-telemetry-linux-vk.workspace = true
+aether-overlay-linux.workspace = true
 
 [lints]
 workspace = true
