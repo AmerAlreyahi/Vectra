@@ -6,6 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use aether_core::{FanDutyPct, FanMode, GpuTuningRequest, LimitPriority};
+use aether_engine::{OcWatchdog, WatchdogState};
 use aether_hal_trait::{GpuBackend, MockGpuBackend};
 use clap::{Parser, Subcommand};
 
@@ -240,8 +241,23 @@ fn run_soak(mock: bool) -> Result<(), String> {
     if restores < 1 {
         return Err("SOAK FAILED: restore_auto_fans() did not run on panic".into());
     }
+    let lock = std::env::temp_dir().join(format!("aether_cli_soak_{}.lock", std::process::id()));
+    let _ = std::fs::remove_file(&lock);
+    let mut wd = OcWatchdog::new(&lock, Duration::from_millis(50));
+    wd.arm_before_apply("soak_test", std::time::Instant::now())
+        .map_err(|e| e.to_string())?;
+    let mut wd_reboot = OcWatchdog::new(&lock, Duration::from_millis(50));
+    if !matches!(
+        wd_reboot.check_startup_lock(),
+        WatchdogState::Tripped { .. }
+    ) {
+        return Err("SOAK FAILED: watchdog did not trip on stale pending_oc.lock".into());
+    }
+    wd_reboot
+        .clear_after_user_ack()
+        .map_err(|e| e.to_string())?;
     println!(
-        "SOAK PASSED: clamping verified, restore_auto_fans() invoked {restores}x after panic."
+        "SOAK PASSED: clamping verified, restore_auto_fans() invoked {restores}x after panic, watchdog tripped & cleared."
     );
     Ok(())
 }

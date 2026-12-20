@@ -1,2 +1,243 @@
 #![forbid(unsafe_code)]
 //! Core Aether engine: polling thread, fan hysteresis, OC watchdog, app filter, profiles, updater.
+
+pub mod app_filter;
+pub mod fan_controller;
+pub mod frametime;
+pub mod profiles;
+pub mod runtime;
+#[cfg(not(feature = "ms_store"))]
+pub mod updater;
+pub mod watchdog;
+
+pub use app_filter::{
+    AppFilterDecision, BUILTIN_DENYLIST, DiscoveredGame, SmartAppFilter, parse_steam_appmanifest,
+    parse_steam_library_folders, scan_steam_root,
+};
+pub use fan_controller::FanController;
+pub use frametime::FrametimeTracker;
+pub use profiles::ProfileStore;
+pub use runtime::{EngineCmd, EngineEvent, EngineHandle};
+pub use watchdog::{OcWatchdog, WatchdogState};
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{Duration, Instant};
+
+    use aether_core::{FanCurve, GpuTuningRequest, OverlayState, ProgramRule};
+    use aether_hal_trait::MockGpuBackend;
+
+    use super::*;
+
+    fn temp_lock_path(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aether_engine_test_{}_{}",
+            std::process::id(),
+            name
+        ));
+        let _ = fs::create_dir_all(&dir);
+        dir.join("pending_oc.lock")
+    }
+
+    #[test]
+    fn watchdog_two_phase_and_crash_rollback() {
+        let lock = temp_lock_path("watchdog");
+        let _ = fs::remove_file(&lock);
+        let t0 = Instant::now();
+
+        let mut wd = OcWatchdog::new(&lock, Duration::from_secs(10));
+        assert_eq!(wd.check_startup_lock(), WatchdogState::Clean);
+
+        wd.arm_before_apply("core+100", t0).unwrap();
+        assert!(lock.exists());
+
+        // Not cleared before 10 healthy seconds.
+        assert!(!wd.record_healthy_tick(t0 + Duration::from_secs(5)));
+        // Fault resets healthy timer.
+        wd.record_fault();
+        assert!(!wd.record_healthy_tick(t0 + Duration::from_secs(12)));
+        // Cleared only after a fresh continuous 10 s window.
+        assert!(wd.record_healthy_tick(t0 + Duration::from_secs(23)));
+        assert!(!lock.exists());
+
+        // Simulate crash leaving lock on disk.
+        wd.arm_before_apply("unstable_oc", t0).unwrap();
+        drop(wd);
+        let mut reboot_wd = OcWatchdog::new(&lock, Duration::from_secs(10));
+        assert!(matches!(
+            reboot_wd.check_startup_lock(),
+            WatchdogState::Tripped { .. }
+        ));
+        reboot_wd.clear_after_user_ack().unwrap();
+        assert!(!lock.exists());
+    }
+
+    #[test]
+    fn fan_hysteresis_and_slew_limit() {
+        let curve = FanCurve::balanced_default();
+        let mut ctrl = FanController::new(2.5, 5.0);
+        ctrl.reset(35.0);
+
+        let d0 = ctrl.step(45.0, 1.0, &curve).get();
+        // Jitter within ±2.5°C should not change target duty.
+        let d1 = ctrl.step(47.0, 1.0, &curve).get();
+        let d2 = ctrl.step(43.5, 1.0, &curve).get();
+        assert_eq!(d0, d1);
+        assert_eq!(d1, d2);
+
+        // Big jump to 90°C (target 100%) must slew at max 5%/s.
+        let stepped = ctrl.step(90.0, 1.0, &curve).get();
+        assert!(stepped <= d0 + 5, "slew exceeded: {d0} -> {stepped}");
+    }
+
+    #[test]
+    fn engine_restores_auto_fans_on_drop_and_handles_tdr() {
+        let lock = temp_lock_path("runtime");
+        let _ = fs::remove_file(&lock);
+        let mock = MockGpuBackend::new_default();
+        let probe = mock.clone();
+
+        {
+            let engine = EngineHandle::spawn(
+                Box::new(mock.clone()),
+                Some(Box::new(mock)),
+                lock.clone(),
+                Duration::from_millis(20),
+                Duration::from_millis(80),
+            )
+            .unwrap();
+
+            let req = GpuTuningRequest::stock(&engine.gpu_info().limits);
+            engine.send(EngineCmd::ApplyTuning(req)).unwrap();
+            probe.inject_tdr();
+            std::thread::sleep(Duration::from_millis(160));
+            let snap = engine.latest_snapshot();
+            assert!(!snap.gpus.is_empty());
+        }
+        assert!(
+            probe.auto_fan_restore_count() >= 1,
+            "expected restore_auto_fans() on EngineHandle drop"
+        );
+        let _ = fs::remove_file(&lock);
+    }
+
+    #[test]
+    fn smart_app_filter_blocks_non_games_and_parses_steam() {
+        let filter = SmartAppFilter::new(
+            vec![ProgramRule {
+                exe_name: "Client-Win64-Shipping.exe".into(),
+                display_name: "Wuthering Waves".into(),
+                category: "Game".into(),
+                overlay_state: OverlayState::Active,
+                profile_slot: Some(3),
+                fps_limit: Some(120),
+                user_override: false,
+            }],
+            true,
+        );
+        assert_eq!(
+            filter.evaluate_process("chrome.exe", None).overlay_state,
+            OverlayState::Excluded
+        );
+        assert_eq!(
+            filter.evaluate_process("Discord.exe", None).overlay_state,
+            OverlayState::Excluded
+        );
+        assert_eq!(
+            filter.evaluate_process("Code.exe", None).overlay_state,
+            OverlayState::Excluded
+        );
+        assert_eq!(
+            filter
+                .evaluate_process("unknown_app.exe", None)
+                .overlay_state,
+            OverlayState::Excluded
+        );
+        assert_eq!(
+            filter
+                .evaluate_process("Client-Win64-Shipping.exe", None)
+                .overlay_state,
+            OverlayState::Active
+        );
+
+        let vdf = r#""libraryfolders" { "0" { "path" "D:\\SteamLibrary" } }"#;
+        let libs = parse_steam_library_folders(vdf);
+        assert_eq!(libs.len(), 1);
+        let acf = r#""AppState" { "name" "Elden Ring" "installdir" "ELDEN RING" }"#;
+        let game = parse_steam_appmanifest(acf).unwrap();
+        assert_eq!(game.title, "Elden Ring");
+    }
+
+    #[test]
+    fn profile_store_round_trip_and_lock_guard() {
+        let path = temp_lock_path("profiles").with_file_name("aether.toml");
+        let store = ProfileStore::new(&path);
+        let mut cfg = aether_core::AetherConfig::default();
+        store.save_atomic(&cfg).unwrap();
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded.active_profile_slot, 3);
+
+        cfg.profiles_locked = true;
+        let mut slot = cfg.profiles[2].clone();
+        slot.core_clock_offset_mhz = 99;
+        assert!(ProfileStore::save_slot(&mut cfg, slot).is_err());
+        let _ = fs::remove_file(&path);
+    }
+
+    #[cfg(not(feature = "ms_store"))]
+    #[test]
+    fn updater_manifest_sha256_and_ed25519() {
+        use ed25519_dalek::{Signer, SigningKey};
+
+        let json = r#"{
+            "version": "0.2.0",
+            "notes_url": "https://github.com/AmerAlreyahi/Aether/releases/tag/v0.2.0",
+            "assets": {
+                "windows-x64": { "url": "https://example.com/aether.exe", "sha256": "abc" }
+            }
+        }"#;
+        assert!(updater::parse_and_compare("0.1.0", json).unwrap().is_some());
+        assert!(updater::parse_and_compare("0.2.0", json).unwrap().is_none());
+
+        assert!(!updater::verify_sha256(
+            b"aether",
+            "e11a8474c2452f0be4fb073fd748a89a870108a7f8a363c3e32dbbb09fa5d8bb"
+        ));
+        let digest = <sha2::Sha256 as sha2::Digest>::digest(b"aether");
+        let expected: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        assert!(updater::verify_sha256(b"aether", &expected));
+
+        let sk = SigningKey::from_bytes(&[7u8; 32]);
+        let pk = sk.verifying_key();
+        let sig = sk.sign(json.as_bytes());
+        assert!(updater::verify_manifest_signature(
+            json.as_bytes(),
+            &sig.to_bytes(),
+            pk.as_bytes()
+        ));
+        assert!(!updater::verify_manifest_signature(
+            b"tampered",
+            &sig.to_bytes(),
+            pk.as_bytes()
+        ));
+    }
+
+    #[test]
+    fn frametime_tracker_computes_lows() {
+        let (mut prod, mut cons) = rtrb::RingBuffer::<f32>::new(128);
+        for _ in 0..98 {
+            prod.push(10.0).unwrap(); // 100 FPS
+        }
+        prod.push(20.0).unwrap(); // 50 FPS
+        prod.push(25.0).unwrap(); // 40 FPS
+
+        let mut tracker = FrametimeTracker::new(100);
+        assert_eq!(tracker.drain_from(&mut cons), 100);
+        let stats = tracker.snapshot();
+        assert!(stats.fps > 90.0 && stats.fps < 100.0);
+        assert!((stats.p1_low_fps - 50.0).abs() < 0.5);
+        assert!((stats.p01_low_fps - 40.0).abs() < 0.5);
+    }
+}

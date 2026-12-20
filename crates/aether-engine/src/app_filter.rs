@@ -1,0 +1,218 @@
+//! Allowlist-first Smart App Filter, mandatory denylist, and game library discovery.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use aether_core::{OverlayState, ProgramRule};
+
+/// Mandatory built-in non-game denylist (`AGENTS.md` §7).
+pub const BUILTIN_DENYLIST: &[&str] = &[
+    "chrome.exe",
+    "msedge.exe",
+    "firefox.exe",
+    "brave.exe",
+    "code.exe",
+    "discord.exe",
+    "spotify.exe",
+    "vlc.exe",
+    "obs64.exe",
+    "explorer.exe",
+    "msedgewebview2.exe",
+    "electron.exe",
+    "slack.exe",
+    "teams.exe",
+];
+
+/// Decision returned by `SmartAppFilter::evaluate_process`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppFilterDecision {
+    pub overlay_state: OverlayState,
+    pub profile_slot: Option<u8>,
+    pub fps_limit: Option<u32>,
+    pub reason: &'static str,
+}
+
+/// Discovered game entry from Steam/Epic/GOG/Lutris/Heroic manifests.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscoveredGame {
+    pub title: String,
+    pub install_dir: String,
+    pub source: &'static str,
+}
+
+/// Allowlist-first overlay & profile filter.
+#[derive(Debug, Clone)]
+pub struct SmartAppFilter {
+    rules: Vec<ProgramRule>,
+    auto_exclude_non_games: bool,
+}
+
+impl SmartAppFilter {
+    pub fn new(rules: Vec<ProgramRule>, auto_exclude_non_games: bool) -> Self {
+        Self {
+            rules,
+            auto_exclude_non_games,
+        }
+    }
+
+    pub fn rules(&self) -> &[ProgramRule] {
+        &self.rules
+    }
+
+    pub fn set_auto_exclude(&mut self, enabled: bool) {
+        self.auto_exclude_non_games = enabled;
+    }
+
+    pub fn upsert_rule(&mut self, rule: ProgramRule) {
+        let key = rule.exe_name.to_ascii_lowercase();
+        if let Some(existing) = self
+            .rules
+            .iter_mut()
+            .find(|r| r.exe_name.to_ascii_lowercase() == key)
+        {
+            *existing = rule;
+        } else {
+            self.rules.push(rule);
+        }
+    }
+
+    pub fn is_builtin_denied(exe_name: &str, exe_path: Option<&str>) -> bool {
+        let lower = exe_name.to_ascii_lowercase();
+        if BUILTIN_DENYLIST.contains(&lower.as_str()) {
+            return true;
+        }
+        if lower.contains("webview2") || lower.contains("electron") || lower.contains("cefsharp") {
+            return true;
+        }
+        if let Some(path) = exe_path {
+            let path_l = path.to_ascii_lowercase();
+            if path_l.contains("webview2") || path_l.contains("\\electron\\") {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Evaluate whether the overlay should attach to a foreground executable.
+    pub fn evaluate_process(&self, exe_name: &str, exe_path: Option<&str>) -> AppFilterDecision {
+        let key = exe_name.to_ascii_lowercase();
+        if let Some(rule) = self
+            .rules
+            .iter()
+            .find(|r| r.exe_name.to_ascii_lowercase() == key)
+        {
+            if rule.user_override {
+                return AppFilterDecision {
+                    overlay_state: rule.overlay_state,
+                    profile_slot: rule.profile_slot,
+                    fps_limit: rule.fps_limit,
+                    reason: "user_override",
+                };
+            }
+            if self.auto_exclude_non_games && Self::is_builtin_denied(exe_name, exe_path) {
+                return AppFilterDecision {
+                    overlay_state: OverlayState::Excluded,
+                    profile_slot: None,
+                    fps_limit: None,
+                    reason: "builtin_denylist",
+                };
+            }
+            return AppFilterDecision {
+                overlay_state: rule.overlay_state,
+                profile_slot: rule.profile_slot,
+                fps_limit: rule.fps_limit,
+                reason: "configured_rule",
+            };
+        }
+
+        if Self::is_builtin_denied(exe_name, exe_path) {
+            return AppFilterDecision {
+                overlay_state: OverlayState::Excluded,
+                profile_slot: None,
+                fps_limit: None,
+                reason: "builtin_denylist",
+            };
+        }
+
+        // Allowlist-first default: unknown GPU apps remain suppressed until added.
+        AppFilterDecision {
+            overlay_state: OverlayState::Excluded,
+            profile_slot: None,
+            fps_limit: None,
+            reason: "allowlist_default",
+        }
+    }
+}
+
+/// Extract all quoted string tokens from a VDF/ACF document (single-line or multi-line).
+fn vdf_tokens(input: &str) -> Vec<&str> {
+    input
+        .split('"')
+        .enumerate()
+        .filter_map(|(idx, part)| (idx % 2 == 1).then_some(part))
+        .collect()
+}
+
+/// Parse Steam `libraryfolders.vdf` to extract library root paths.
+pub fn parse_steam_library_folders(vdf: &str) -> Vec<PathBuf> {
+    let tokens = vdf_tokens(vdf);
+    let mut paths = Vec::new();
+    for pair in tokens.windows(2) {
+        if pair[0].eq_ignore_ascii_case("path") {
+            let normalized = pair[1].replace("\\\\", "\\");
+            if !normalized.is_empty() {
+                paths.push(PathBuf::from(normalized));
+            }
+        }
+    }
+    paths
+}
+
+/// Parse a Steam `appmanifest_*.acf` file for game name and install directory.
+pub fn parse_steam_appmanifest(acf: &str) -> Option<DiscoveredGame> {
+    let tokens = vdf_tokens(acf);
+    let mut name = None;
+    let mut install_dir = None;
+    for pair in tokens.windows(2) {
+        match pair[0] {
+            "name" => name = Some(pair[1].to_string()),
+            "installdir" => install_dir = Some(pair[1].to_string()),
+            _ => {}
+        }
+    }
+    Some(DiscoveredGame {
+        title: name?,
+        install_dir: install_dir?,
+        source: "Steam",
+    })
+}
+
+/// Scan a Steam root (`steamapps/`) directory for installed games.
+pub fn scan_steam_root(steam_root: &Path) -> Vec<DiscoveredGame> {
+    let vdf_path = steam_root.join("steamapps").join("libraryfolders.vdf");
+    let mut roots = vec![steam_root.to_path_buf()];
+    if let Ok(content) = fs::read_to_string(&vdf_path) {
+        for extra in parse_steam_library_folders(&content) {
+            if !roots.contains(&extra) {
+                roots.push(extra);
+            }
+        }
+    }
+    let mut games = Vec::new();
+    for root in roots {
+        let Ok(entries) = fs::read_dir(root.join("steamapps")) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let fname = entry.file_name().to_string_lossy().into_owned();
+            if fname.starts_with("appmanifest_")
+                && fname.ends_with(".acf")
+                && let Ok(text) = fs::read_to_string(entry.path())
+                && let Some(game) = parse_steam_appmanifest(&text)
+            {
+                games.push(game);
+            }
+        }
+    }
+    games
+}
