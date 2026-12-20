@@ -249,6 +249,95 @@ pub fn scan_epic_manifests_dir(dir: &Path) -> Vec<DiscoveredGame> {
     games
 }
 
+/// Scan standard Steam, Epic, GOG, and Linux Lutris/Heroic locations for installed games.
+/// Returns `ProgramRule` entries seeded as `OverlayState::Active` (category `"Game"`).
+pub fn discover_installed_games() -> Vec<ProgramRule> {
+    let mut found: Vec<DiscoveredGame> = Vec::new();
+    let mut steam_roots: Vec<PathBuf> = Vec::new();
+    let mut epic_dirs: Vec<PathBuf> = Vec::new();
+
+    #[cfg(windows)]
+    {
+        if let Ok(pf86) = std::env::var("ProgramFiles(x86)") {
+            steam_roots.push(PathBuf::from(pf86).join("Steam"));
+        }
+        if let Ok(pd) = std::env::var("ProgramData") {
+            epic_dirs.push(
+                PathBuf::from(pd)
+                    .join("Epic")
+                    .join("EpicGamesLauncher")
+                    .join("Data")
+                    .join("Manifests"),
+            );
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let h = PathBuf::from(home);
+            steam_roots.push(h.join(".local/share/Steam"));
+            steam_roots.push(h.join(".steam/steam"));
+            epic_dirs.push(h.join(".config/heroic/legendaryConfig/legendary"));
+            let lutris_dir = h.join(".local/share/lutris/games");
+            if let Ok(entries) = fs::read_dir(&lutris_dir) {
+                for entry in entries.flatten() {
+                    if let Some(stem) = entry.path().file_stem().and_then(|s| s.to_str()) {
+                        found.push(DiscoveredGame {
+                            title: stem.replace('-', " "),
+                            install_dir: stem.to_string(),
+                            source: "Lutris",
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    for root in steam_roots {
+        if root.exists() {
+            found.extend(scan_steam_root(&root));
+        }
+    }
+    for dir in epic_dirs {
+        if dir.exists() {
+            found.extend(scan_epic_manifests_dir(&dir));
+        }
+    }
+
+    let mut rules = Vec::new();
+    for game in found {
+        let exe_slug: String = game
+            .install_dir
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+            .collect();
+        if exe_slug.is_empty() {
+            continue;
+        }
+        let exe_name = if exe_slug.to_ascii_lowercase().ends_with(".exe") {
+            exe_slug.to_ascii_lowercase()
+        } else {
+            format!("{}.exe", exe_slug.to_ascii_lowercase())
+        };
+        if rules
+            .iter()
+            .any(|r: &ProgramRule| r.exe_name.eq_ignore_ascii_case(&exe_name))
+        {
+            continue;
+        }
+        rules.push(ProgramRule {
+            exe_name,
+            display_name: game.title,
+            category: "Game".into(),
+            overlay_state: OverlayState::Active,
+            profile_slot: None,
+            fps_limit: None,
+            user_override: false,
+        });
+    }
+    rules
+}
+
 /// Stateful 2D/3D foreground auto-profile switcher built on `SmartAppFilter`.
 #[derive(Debug, Clone)]
 pub struct AutoProfileSwitcher {

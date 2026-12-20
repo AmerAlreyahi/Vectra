@@ -31,10 +31,34 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .spacing(4)
         .width(Length::Fill),
         btn_secondary("Auto-exclude non-games", Message::AutoExcludeNonGames, t),
-        btn_primary("+ Add executable", Message::AddCustomProgram, t),
     ]
     .spacing(8)
     .align_y(Alignment::Center)
+    .width(Length::Fill);
+
+    let add_bar = card(
+        row![
+            container(matte_input(
+                "Executable (e.g. eldenring.exe)",
+                &app.new_program_exe,
+                Message::NewProgramExeChanged,
+                t
+            ))
+            .width(Length::FillPortion(4)),
+            container(matte_input(
+                "Display name (optional)",
+                &app.new_program_name,
+                Message::NewProgramNameChanged,
+                t
+            ))
+            .width(Length::FillPortion(4)),
+            btn_primary("+ Add executable", Message::AddCustomProgram, t),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center)
+        .width(Length::Fill),
+        t,
+    )
     .width(Length::Fill);
 
     let tabs = row![
@@ -189,6 +213,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     column![
         header,
+        add_bar,
         tabs,
         filters,
         card(column(rows).spacing(12).width(Length::Fill), t).width(Length::Fill),

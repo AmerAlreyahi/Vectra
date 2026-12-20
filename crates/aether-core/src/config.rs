@@ -166,6 +166,10 @@ pub struct OsdRowGroup {
     pub divider_after: bool,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// Complete OSD visual and metric layout configuration.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OsdConfig {
@@ -179,6 +183,8 @@ pub struct OsdConfig {
     pub border_radius_px: u8,
     pub show_background: bool,
     pub show_shadow: bool,
+    #[serde(default = "default_true")]
+    pub exclude_from_capture: bool,
     pub groups: Vec<OsdRowGroup>,
 }
 
@@ -195,6 +201,7 @@ impl Default for OsdConfig {
             border_radius_px: 7,
             show_background: true,
             show_shadow: true,
+            exclude_from_capture: true,
             groups: vec![
                 OsdRowGroup {
                     id: "gpu0".into(),

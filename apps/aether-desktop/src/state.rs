@@ -1,315 +1,21 @@
-//! Elm-architecture state and messages for Aether Desktop.
+//! Elm-architecture application state and transitions for Aether Desktop.
 
 use std::time::Duration;
 
 use aether_core::{
-    AetherConfig, ConsoleThemeId, FanCurve, FanDutyPct, FanMode, GpuTuningRequest, LimitPriority,
-    OsdPaletteId, OsdPosition, OverlayState, ProgramRule, TelemetrySnapshot, VfCurve,
+    AetherConfig, ConsoleThemeId, FanCurve, FanDutyPct, FanMode, GpuTuningRequest, OsdPosition,
+    OverlayState, ProgramRule, TelemetrySnapshot, VfCurve,
 };
-use aether_engine::{EngineCmd, EngineEvent, EngineHandle, ProfileStore};
+use aether_engine::{
+    EngineBackendMode, EngineCmd, EngineEvent, EngineHandle, ProfileStore, discover_installed_games,
+};
 use aether_ui_kit::{MatteThemeKind, move_item};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ViewId {
-    Tune,
-    Curves,
-    Osd,
-    Programs,
-    Settings,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CurveTab {
-    Vf,
-    Fan,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CurveDrawMode {
-    Assist,
-    Freehand,
-    Nodes,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OsdLayoutPreset {
-    Compact,
-    TopBar,
-    BenchGraph,
-    FpsOnly,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OsdScene {
-    Dark,
-    Bright,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum InspectorTab {
-    Sensor,
-    Rows,
-    Style,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ProgramFilterTab {
-    All,
-    Allowed,
-    Excluded,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SettingsTab {
-    General,
-    AutoProfiles,
-    Safety,
-    Fan,
-    Capture,
-    Hotkeys,
-    Appearance,
-    #[cfg(not(feature = "ms_store"))]
-    Updates,
-    Backup,
-    About,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum IssueType {
-    Bug,
-    Sensor,
-    Feature,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct SensorEntry {
-    pub(crate) id: String,
-    pub(crate) cat_id: String,
-    pub(crate) name: String,
-    pub(crate) source: String,
-    pub(crate) unit: String,
-    pub(crate) in_osd: bool,
-    pub(crate) in_tray: bool,
-    pub(crate) display_mode: String,
-    pub(crate) warn: String,
-    pub(crate) crit: String,
-}
-
-pub(crate) struct ExtraSensorDef {
-    pub(crate) id: &'static str,
-    pub(crate) cat_id: &'static str,
-    pub(crate) name: &'static str,
-    pub(crate) source: &'static str,
-    pub(crate) unit: &'static str,
-}
-
-pub(crate) const EXTRA_SENSORS: &[ExtraSensorDef] = &[
-    ExtraSensorDef {
-        id: "gpu_pcie_bw",
-        cat_id: "gpu0",
-        name: "PCIe Bus Usage",
-        source: "NVAPI",
-        unit: "%",
-    },
-    ExtraSensorDef {
-        id: "gpu_nvenc",
-        cat_id: "gpu0",
-        name: "Video Engine (NVENC)",
-        source: "NVAPI",
-        unit: "%",
-    },
-    ExtraSensorDef {
-        id: "gpu_fb_usage",
-        cat_id: "gpu0",
-        name: "Framebuffer Usage",
-        source: "NVAPI",
-        unit: "%",
-    },
-    ExtraSensorDef {
-        id: "gpu_rail_pwr",
-        cat_id: "gpu0",
-        name: "GPU Chip Power Draw",
-        source: "NVAPI",
-        unit: "W",
-    },
-    ExtraSensorDef {
-        id: "gpu_lim_reason",
-        cat_id: "gpu0",
-        name: "Performance Limit Flag",
-        source: "NVAPI",
-        unit: "",
-    },
-    ExtraSensorDef {
-        id: "vram_proc",
-        cat_id: "vram",
-        name: "VRAM Usage (Process)",
-        source: "NVAPI",
-        unit: "MB",
-    },
-    ExtraSensorDef {
-        id: "cpu_vrm",
-        cat_id: "cpu",
-        name: "Motherboard VRM Temp",
-        source: "PawnIO",
-        unit: "C",
-    },
-    ExtraSensorDef {
-        id: "cpu_c0_temp",
-        cat_id: "cpu",
-        name: "CPU Core #0 Temp",
-        source: "PawnIO",
-        unit: "C",
-    },
-    ExtraSensorDef {
-        id: "pc_latency",
-        cat_id: "perf",
-        name: "PC Latency (Reflex)",
-        source: "PresentMon",
-        unit: "ms",
-    },
-    ExtraSensorDef {
-        id: "fps_avg",
-        cat_id: "perf",
-        name: "Session Avg FPS",
-        source: "PresentMon",
-        unit: "FPS",
-    },
-    ExtraSensorDef {
-        id: "stutter_cnt",
-        cat_id: "perf",
-        name: "Stutter Events",
-        source: "PresentMon",
-        unit: "",
-    },
-    ExtraSensorDef {
-        id: "nvme_temp",
-        cat_id: "sys",
-        name: "NVMe SSD #0 Temp",
-        source: "OS",
-        unit: "C",
-    },
-    ExtraSensorDef {
-        id: "net_up",
-        cat_id: "sys",
-        name: "Network Upload",
-        source: "OS",
-        unit: "MB/s",
-    },
-    ExtraSensorDef {
-        id: "net_ping",
-        cat_id: "sys",
-        name: "Network Ping (RTT)",
-        source: "OS",
-        unit: "ms",
-    },
-];
-
-#[derive(Debug, Clone)]
-pub(crate) enum Message {
-    Tick,
-    SwitchView(ViewId),
-    ToggleSidebar,
-    CycleTheme,
-    SelectTheme(MatteThemeKind),
-    SearchChanged(String),
-    ToggleOsdEnabled,
-    // Tune view
-    SelectProfile(u8),
-    ToggleProfilesLock,
-    CoreOffsetChanged(i32),
-    MemOffsetChanged(i32),
-    VoltOffsetChanged(i32),
-    PowerLimitChanged(u32),
-    TempLimitChanged(u32),
-    FanDutyChanged(u32),
-    FpsLimitChanged(u32),
-    ToggleLinkLimits,
-    SetLimitPriority(LimitPriority),
-    SetFanModeKind(u8),
-    ToggleStartupApply,
-    ResetTune,
-    SaveActiveProfile,
-    ApplyTune,
-    AckWatchdog,
-    // Curves view
-    SetCurveTab(CurveTab),
-    SetCurveDrawMode(CurveDrawMode),
-    ShiftVfCurve(i32),
-    ApplyRecommendedUndervolt,
-    ResetVfCurve,
-    SelectFanPreset(u8),
-    CurvePointDrag {
-        idx: usize,
-        normalized_y: f32,
-        shift_all: bool,
-    },
-    CurveNudge {
-        idx: usize,
-        delta: i32,
-    },
-    FlattenFromPoint(usize),
-    ApplyActiveCurve,
-    // OSD & Sensors view
-    SetOsdLayout(OsdLayoutPreset),
-    SetOsdScene(OsdScene),
-    SetOsdPalette(OsdPaletteId),
-    SetOsdPosition(String),
-    SetInspectorTab(InspectorTab),
-    ToggleCategoryCollapse(String),
-    ToggleCategoryAllOsd(String),
-    ExpandAllCategories,
-    CollapseAllCategories,
-    SetPollRateLabel(String),
-    SelectSensor(String),
-    ToggleSensorOsd(String),
-    ToggleSensorTray(String),
-    SetSensorDisplayMode(String),
-    ReorderOsdGroup(usize, usize),
-    MoveOsdGroupDelta(usize, isize),
-    SetOsdOpacity(u8),
-    SetOsdFontSize(u8),
-    SetOsdPadding(u8),
-    SetOsdRadius(u8),
-    ToggleOsdFill,
-    ToggleOsdShadow,
-    SetSensorFilter(String),
-    SetSensorSearch(String),
-    // Programs view
-    SetProgramFilter(ProgramFilterTab),
-    SetProgramCategoryFilter(String),
-    SetProgramSearch(String),
-    ToggleProgramRule(usize),
-    AutoExcludeNonGames,
-    AddCustomProgram,
-    // Settings view
-    SetSettingsTab(SettingsTab),
-    ToggleCloseToTray,
-    ToggleStartMinimized,
-    ToggleDirectComposition,
-    ToggleHideOsdInShots,
-    ToggleVoltageUnlock,
-    ToggleAutoSwitch2d3d,
-    SetLogLevel(String),
-    SetFanHysteresis(i32),
-    SetFanSlewRate(i32),
-    ReloadConfig,
-    FactoryReset,
-    #[cfg(not(feature = "ms_store"))]
-    ToggleAutoUpdate,
-    #[cfg(not(feature = "ms_store"))]
-    CheckUpdates,
-    // Modals
-    OpenReportModal,
-    CloseReportModal,
-    SetIssueType(IssueType),
-    IssueTitleChanged(String),
-    IssueDetailsChanged(String),
-    ToggleAttachDiagnostics,
-    OpenAddSensorsModal,
-    CloseAddSensorsModal,
-    AddExtraSensor(String),
-    SensorLibrarySearchChanged(String),
-}
+pub(crate) use crate::messages::{
+    CurveDrawMode, CurveTab, InspectorTab, IssueType, Message, OsdLayoutPreset, OsdScene,
+    ProgramFilterTab, SettingsTab, ViewId,
+};
+pub(crate) use crate::sensors::{EXTRA_SENSORS, SensorEntry, default_sensors, make_sensor};
 
 pub(crate) fn theme_to_id(t: MatteThemeKind) -> ConsoleThemeId {
     match t {
@@ -330,217 +36,6 @@ pub(crate) fn id_to_theme(id: ConsoleThemeId) -> MatteThemeKind {
         ConsoleThemeId::Nordic => MatteThemeKind::Nordic,
         ConsoleThemeId::Emerald => MatteThemeKind::Emerald,
         ConsoleThemeId::Amber => MatteThemeKind::Amber,
-    }
-}
-
-pub(crate) fn default_sensors() -> Vec<SensorEntry> {
-    vec![
-        s(
-            "gpu_temp",
-            "gpu0",
-            "GPU Temperature",
-            "NVAPI",
-            "C",
-            true,
-            true,
-        ),
-        s(
-            "gpu_hotspot",
-            "gpu0",
-            "GPU Hotspot Temp",
-            "NVAPI",
-            "C",
-            false,
-            false,
-        ),
-        s(
-            "gpu_usage",
-            "gpu0",
-            "GPU Utilization",
-            "NVAPI",
-            "%",
-            true,
-            false,
-        ),
-        s(
-            "gpu_clock",
-            "gpu0",
-            "Core Clock",
-            "NVAPI",
-            "MHz",
-            true,
-            false,
-        ),
-        s(
-            "gpu_power",
-            "gpu0",
-            "Board Power",
-            "NVAPI",
-            "W",
-            true,
-            false,
-        ),
-        s(
-            "gpu_volt",
-            "gpu0",
-            "Core Voltage",
-            "NVAPI",
-            "mV",
-            false,
-            false,
-        ),
-        s(
-            "gpu_fan_pct",
-            "gpu0",
-            "Fan Speed (%)",
-            "NVAPI",
-            "%",
-            false,
-            false,
-        ),
-        s(
-            "gpu_fan_rpm",
-            "gpu0",
-            "Fan Speed (RPM)",
-            "NVAPI",
-            "RPM",
-            false,
-            false,
-        ),
-        s("vram", "vram", "VRAM Usage", "NVAPI", "MB", true, false),
-        s(
-            "vram_clock",
-            "vram",
-            "VRAM Clock",
-            "NVAPI",
-            "MHz",
-            false,
-            false,
-        ),
-        s(
-            "vram_temp",
-            "vram",
-            "VRAM Junction Temp",
-            "NVAPI",
-            "C",
-            false,
-            false,
-        ),
-        s(
-            "sys_ram",
-            "vram",
-            "System RAM Usage",
-            "OS",
-            "GB",
-            false,
-            false,
-        ),
-        s(
-            "cpu_temp",
-            "cpu",
-            "CPU Package Temp",
-            "PawnIO",
-            "C",
-            true,
-            false,
-        ),
-        s(
-            "cpu_usage",
-            "cpu",
-            "CPU Total Usage",
-            "OS",
-            "%",
-            false,
-            false,
-        ),
-        s(
-            "cpu_power",
-            "cpu",
-            "CPU Package Power",
-            "PawnIO",
-            "W",
-            false,
-            false,
-        ),
-        s(
-            "cpu_clock",
-            "cpu",
-            "CPU Effective Clock",
-            "PawnIO",
-            "MHz",
-            false,
-            false,
-        ),
-        s("fps", "perf", "Framerate", "PresentMon", "FPS", true, false),
-        s(
-            "frametime",
-            "perf",
-            "Frametime",
-            "PresentMon",
-            "ms",
-            false,
-            false,
-        ),
-        s(
-            "fps_1low",
-            "perf",
-            "1% Low FPS",
-            "PresentMon",
-            "FPS",
-            false,
-            false,
-        ),
-        s(
-            "fps_01low",
-            "perf",
-            "0.1% Low FPS",
-            "PresentMon",
-            "FPS",
-            false,
-            false,
-        ),
-        s(
-            "gpu_busy",
-            "perf",
-            "GPU Busy Time",
-            "PresentMon",
-            "ms",
-            false,
-            false,
-        ),
-        s(
-            "net_down",
-            "sys",
-            "Network Download",
-            "OS",
-            "MB/s",
-            false,
-            false,
-        ),
-        s("clock_time", "sys", "Local Time", "OS", "", false, false),
-    ]
-}
-
-fn s(
-    id: &str,
-    cat_id: &str,
-    name: &str,
-    source: &str,
-    unit: &str,
-    in_osd: bool,
-    in_tray: bool,
-) -> SensorEntry {
-    SensorEntry {
-        id: id.into(),
-        cat_id: cat_id.into(),
-        name: name.into(),
-        source: source.into(),
-        unit: unit.into(),
-        in_osd,
-        in_tray,
-        display_mode: "Text Only".into(),
-        warn: String::new(),
-        crit: String::new(),
     }
 }
 
@@ -576,10 +71,14 @@ pub(crate) struct AetherApp {
     pub(crate) prog_filter: ProgramFilterTab,
     pub(crate) prog_category_filter: String,
     pub(crate) prog_search: String,
+    pub(crate) new_program_exe: String,
+    pub(crate) new_program_name: String,
     // Settings
     pub(crate) settings_tab: SettingsTab,
     #[cfg(not(feature = "ms_store"))]
     pub(crate) update_status: String,
+    #[cfg(not(feature = "ms_store"))]
+    pub(crate) update_rx: Option<std::sync::mpsc::Receiver<String>>,
     // Modals
     pub(crate) report_modal_open: bool,
     pub(crate) issue_type: IssueType,
@@ -588,11 +87,19 @@ pub(crate) struct AetherApp {
     pub(crate) attach_diagnostics: bool,
     pub(crate) add_sensors_modal_open: bool,
     pub(crate) sensor_library_search: String,
-    pub(crate) mock_mode: bool,
 }
 
 impl AetherApp {
+    #[allow(dead_code)]
     pub(crate) fn new(mock_mode: bool) -> Self {
+        Self::new_with_options(mock_mode, false, ViewId::Osd)
+    }
+
+    pub(crate) fn new_with_options(
+        mock_mode: bool,
+        live_overlay: bool,
+        initial_view: ViewId,
+    ) -> Self {
         let (cfg_path, lock_path) = if mock_mode {
             (
                 std::env::temp_dir().join("aether-mock-config.toml"),
@@ -605,14 +112,47 @@ impl AetherApp {
             )
         };
         let store = ProfileStore::new(cfg_path);
-        let config = store.load().unwrap_or_default();
+        let mut config = store.load().unwrap_or_default();
+        if !mock_mode {
+            for discovered in discover_installed_games() {
+                if !config
+                    .programs
+                    .iter()
+                    .any(|p| p.exe_name.eq_ignore_ascii_case(&discovered.exe_name))
+                {
+                    config.programs.push(discovered);
+                }
+            }
+        }
         let theme = id_to_theme(config.settings.theme);
-        let engine = EngineHandle::spawn_mock(
-            lock_path,
-            Duration::from_millis(config.settings.poll_interval_ms.max(250)),
-            Duration::from_secs(10),
-        )
-        .ok();
+        config.osd.exclude_from_capture = if live_overlay {
+            false
+        } else {
+            config.settings.auto_hide_in_screenshots
+        };
+        let poll = Duration::from_millis(config.settings.poll_interval_ms.max(250));
+        let engine = if mock_mode {
+            EngineHandle::spawn_mock_with_options(
+                lock_path,
+                poll,
+                Duration::from_secs(10),
+                config.osd.clone(),
+                config.programs.clone(),
+                live_overlay,
+            )
+            .ok()
+        } else {
+            EngineHandle::spawn_live(
+                lock_path,
+                poll,
+                Duration::from_secs(10),
+                config.osd.clone(),
+                config.programs.clone(),
+                true,
+            )
+            .ok()
+        };
+
         let snapshot = engine
             .as_ref()
             .map(|e| (*e.latest_snapshot()).clone())
@@ -628,12 +168,12 @@ impl AetherApp {
             .map(|p| p.fan_curve.clone())
             .unwrap_or_else(FanCurve::balanced_default);
 
-        Self {
+        let app = Self {
             config,
             store,
             engine,
             snapshot,
-            active_view: ViewId::Osd,
+            active_view: initial_view,
             sidebar_collapsed: false,
             theme,
             top_search: String::new(),
@@ -656,9 +196,13 @@ impl AetherApp {
             prog_filter: ProgramFilterTab::All,
             prog_category_filter: "All categories".into(),
             prog_search: String::new(),
+            new_program_exe: String::new(),
+            new_program_name: String::new(),
             settings_tab: SettingsTab::General,
             #[cfg(not(feature = "ms_store"))]
             update_status: "Up to date (v0.1.0)".into(),
+            #[cfg(not(feature = "ms_store"))]
+            update_rx: None,
             report_modal_open: false,
             issue_type: IssueType::Bug,
             issue_title: String::new(),
@@ -666,8 +210,11 @@ impl AetherApp {
             attach_diagnostics: true,
             add_sensors_modal_open: false,
             sensor_library_search: String::new(),
-            mock_mode,
+        };
+        if !mock_mode && app.config.settings.apply_at_startup && !app.snapshot.watchdog_tripped {
+            app.apply_active_profile_to_engine();
         }
+        app
     }
 
     pub(crate) fn gpu_name(&self) -> &str {
@@ -681,7 +228,15 @@ impl AetherApp {
         self.engine
             .as_ref()
             .map(|e| e.gpu_info().driver_version.as_str())
-            .unwrap_or("621.47")
+            .unwrap_or("unknown")
+    }
+
+    pub(crate) fn backend_label(&self) -> &'static str {
+        match self.engine.as_ref().map(|e| e.backend_mode()) {
+            Some(EngineBackendMode::Live) => "Live",
+            Some(EngineBackendMode::MockFallback) => "FallbackMock",
+            _ => "MockGPU",
+        }
     }
 
     pub(crate) fn active_sensor_count(&self) -> usize {
@@ -697,15 +252,81 @@ impl AetherApp {
     }
 
     pub(crate) fn diagnostics_line(&self) -> String {
-        let mode = if self.mock_mode { "MockGPU" } else { "Auto" };
         format!(
             "Aether v{} · {} (Driver {}) · {} · {}",
             env!("CARGO_PKG_VERSION"),
             self.gpu_name(),
             self.driver_version(),
             std::env::consts::OS,
-            mode
+            self.backend_label()
         )
+    }
+
+    fn sync_osd(&self) {
+        if let Some(engine) = &self.engine {
+            let _ = engine.send(EngineCmd::UpdateOsdConfig(self.config.osd.clone()));
+        }
+    }
+
+    fn sync_programs(&self) {
+        if let Some(engine) = &self.engine {
+            let _ = engine.send(EngineCmd::UpdateProgramRules(self.config.programs.clone()));
+        }
+    }
+
+    fn apply_active_profile_to_engine(&self) {
+        if let (Some(engine), Ok(p)) = (&self.engine, self.config.active_profile()) {
+            let fan_mode = match self.fan_mode_kind {
+                0 => FanMode::Auto,
+                2 => FanMode::Manual(FanDutyPct::clamped_percent(p.fan_duty_pct)),
+                _ => FanMode::Curve(self.fan_curve.clone()),
+            };
+            let req = GpuTuningRequest::clamped(
+                &engine.gpu_info().limits,
+                p.core_clock_offset_mhz,
+                p.mem_clock_offset_mhz,
+                p.core_voltage_offset_mv,
+                p.power_limit_pct,
+                p.temp_limit_c,
+                p.priority,
+                fan_mode,
+                p.fps_limit,
+            );
+            let _ = engine.send(EngineCmd::ApplyTuning(req));
+        }
+    }
+
+    pub(crate) fn export_issue_report(&self) -> Result<std::path::PathBuf, String> {
+        let dir = self
+            .store
+            .path()
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(|p| p.to_path_buf())
+            .unwrap_or_else(std::env::temp_dir);
+        std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create report dir: {e}"))?;
+        let out_path = dir.join("aether-issue-report.md");
+        let kind = match self.issue_type {
+            IssueType::Bug => "Bug Report",
+            IssueType::Sensor => "GPU / Sensor",
+            IssueType::Feature => "Feature Request",
+        };
+        let title = if self.issue_title.trim().is_empty() {
+            "Untitled report"
+        } else {
+            self.issue_title.trim()
+        };
+        let diag = if self.attach_diagnostics {
+            format!("\n## Diagnostics\n- {}\n", self.diagnostics_line())
+        } else {
+            String::new()
+        };
+        let body = format!(
+            "# {title}\n\n**Type:** {kind}\n\n## Details\n{}\n{diag}",
+            self.issue_details.trim()
+        );
+        std::fs::write(&out_path, body).map_err(|e| format!("cannot write report: {e}"))?;
+        Ok(out_path)
     }
 
     pub(crate) fn update(&mut self, msg: Message) {
@@ -726,13 +347,22 @@ impl AetherApp {
                             EngineEvent::TuningApplied => {
                                 self.status_toast = Some("Applied to GPU".into());
                             }
+                            EngineEvent::ActiveAppChanged { .. } => {}
                             EngineEvent::Error(e) => {
                                 self.status_toast = Some(e);
                             }
                         }
                     }
                 }
+                #[cfg(not(feature = "ms_store"))]
+                if let Some(rx) = &self.update_rx
+                    && let Ok(status) = rx.try_recv()
+                {
+                    self.update_status = status;
+                    self.update_rx = None;
+                }
             }
+            Message::DismissToast => self.status_toast = None,
             Message::SwitchView(v) => self.active_view = v,
             Message::ToggleSidebar => self.sidebar_collapsed = !self.sidebar_collapsed,
             Message::CycleTheme => {
@@ -743,8 +373,15 @@ impl AetherApp {
                 self.theme = t;
                 self.config.settings.theme = theme_to_id(t);
             }
-            Message::SearchChanged(s) => self.top_search = s,
-            Message::ToggleOsdEnabled => self.config.osd.enabled = !self.config.osd.enabled,
+            Message::SearchChanged(s) => {
+                self.sensor_search = s.clone();
+                self.prog_search = s.clone();
+                self.top_search = s;
+            }
+            Message::ToggleOsdEnabled => {
+                self.config.osd.enabled = !self.config.osd.enabled;
+                self.sync_osd();
+            }
             Message::SelectProfile(slot) => {
                 if (1..=5).contains(&slot) {
                     self.config.active_profile_slot = slot;
@@ -834,27 +471,7 @@ impl AetherApp {
                     }
                 }
             }
-            Message::ApplyTune => {
-                if let (Some(engine), Ok(p)) = (&self.engine, self.config.active_profile()) {
-                    let fan_mode = match self.fan_mode_kind {
-                        0 => FanMode::Auto,
-                        2 => FanMode::Manual(FanDutyPct::clamped_percent(p.fan_duty_pct)),
-                        _ => FanMode::Curve(self.fan_curve.clone()),
-                    };
-                    let req = GpuTuningRequest::clamped(
-                        &engine.gpu_info().limits,
-                        p.core_clock_offset_mhz,
-                        p.mem_clock_offset_mhz,
-                        p.core_voltage_offset_mv,
-                        p.power_limit_pct,
-                        p.temp_limit_c,
-                        p.priority,
-                        fan_mode,
-                        p.fps_limit,
-                    );
-                    let _ = engine.send(EngineCmd::ApplyTuning(req));
-                }
-            }
+            Message::ApplyTune => self.apply_active_profile_to_engine(),
             Message::AckWatchdog => {
                 if let Some(engine) = &self.engine {
                     let _ = engine.send(EngineCmd::AckWatchdog);
@@ -924,9 +541,7 @@ impl AetherApp {
                     }
                 }
             },
-            Message::FlattenFromPoint(idx) => {
-                self.vf_curve.flatten_from(idx);
-            }
+            Message::FlattenFromPoint(idx) => self.vf_curve.flatten_from(idx),
             Message::ApplyActiveCurve => {
                 if let Some(engine) = &self.engine {
                     match self.curve_tab {
@@ -946,7 +561,10 @@ impl AetherApp {
             }
             Message::SetOsdLayout(l) => self.osd_layout = l,
             Message::SetOsdScene(s) => self.osd_scene = s,
-            Message::SetOsdPalette(p) => self.config.osd.palette = p,
+            Message::SetOsdPalette(p) => {
+                self.config.osd.palette = p;
+                self.sync_osd();
+            }
             Message::SetOsdPosition(pos) => {
                 self.config.osd.position = match pos.as_str() {
                     "Top Right" => OsdPosition::TopRight,
@@ -954,6 +572,7 @@ impl AetherApp {
                     "Bottom Right" => OsdPosition::BottomRight,
                     _ => OsdPosition::TopLeft,
                 };
+                self.sync_osd();
             }
             Message::SetInspectorTab(tab) => self.inspector_tab = tab,
             Message::ToggleCategoryCollapse(cat) => {
@@ -980,6 +599,9 @@ impl AetherApp {
                     _ => 500,
                 };
                 self.config.settings.poll_interval_ms = ms;
+                if let Some(engine) = &self.engine {
+                    let _ = engine.send(EngineCmd::SetPollInterval(Duration::from_millis(ms)));
+                }
             }
             Message::ExpandAllCategories => self.collapsed_cats.clear(),
             Message::CollapseAllCategories => {
@@ -1013,27 +635,45 @@ impl AetherApp {
             }
             Message::ReorderOsdGroup(from, to) => {
                 move_item(&mut self.config.osd.groups, from, to);
+                self.sync_osd();
             }
             Message::MoveOsdGroupDelta(idx, delta) => {
                 let len = self.config.osd.groups.len() as isize;
                 let target = (idx as isize + delta).clamp(0, len.saturating_sub(1)) as usize;
                 move_item(&mut self.config.osd.groups, idx, target);
+                self.sync_osd();
             }
-            Message::SetOsdOpacity(v) => self.config.osd.opacity_pct = v,
-            Message::SetOsdFontSize(v) => self.config.osd.font_size = v,
-            Message::SetOsdPadding(v) => self.config.osd.padding_px = v,
-            Message::SetOsdRadius(v) => self.config.osd.border_radius_px = v,
+            Message::SetOsdOpacity(v) => {
+                self.config.osd.opacity_pct = v;
+                self.sync_osd();
+            }
+            Message::SetOsdFontSize(v) => {
+                self.config.osd.font_size = v;
+                self.sync_osd();
+            }
+            Message::SetOsdPadding(v) => {
+                self.config.osd.padding_px = v;
+                self.sync_osd();
+            }
+            Message::SetOsdRadius(v) => {
+                self.config.osd.border_radius_px = v;
+                self.sync_osd();
+            }
             Message::ToggleOsdFill => {
                 self.config.osd.show_background = !self.config.osd.show_background;
+                self.sync_osd();
             }
             Message::ToggleOsdShadow => {
                 self.config.osd.show_shadow = !self.config.osd.show_shadow;
+                self.sync_osd();
             }
             Message::SetSensorFilter(f) => self.sensor_filter = f,
             Message::SetSensorSearch(s) => self.sensor_search = s,
             Message::SetProgramFilter(f) => self.prog_filter = f,
             Message::SetProgramCategoryFilter(c) => self.prog_category_filter = c,
             Message::SetProgramSearch(s) => self.prog_search = s,
+            Message::NewProgramExeChanged(s) => self.new_program_exe = s,
+            Message::NewProgramNameChanged(s) => self.new_program_name = s,
             Message::ToggleProgramRule(idx) => {
                 if let Some(rule) = self.config.programs.get_mut(idx) {
                     rule.overlay_state = match rule.overlay_state {
@@ -1041,6 +681,7 @@ impl AetherApp {
                         OverlayState::Excluded => OverlayState::Active,
                     };
                     rule.user_override = true;
+                    self.sync_programs();
                 }
             }
             Message::AutoExcludeNonGames => {
@@ -1049,18 +690,46 @@ impl AetherApp {
                         rule.overlay_state = OverlayState::Excluded;
                     }
                 }
+                self.sync_programs();
                 self.status_toast = Some("Excluded all non-game GPU apps".into());
             }
             Message::AddCustomProgram => {
+                let raw_exe = self.new_program_exe.trim();
+                if raw_exe.is_empty() {
+                    self.status_toast = Some("Enter an executable filename first".into());
+                    return;
+                }
+                let exe_name = raw_exe.to_ascii_lowercase();
+                if self
+                    .config
+                    .programs
+                    .iter()
+                    .any(|p| p.exe_name.eq_ignore_ascii_case(&exe_name))
+                {
+                    self.status_toast = Some(format!("{exe_name} is already listed"));
+                    return;
+                }
+                let display_name = if self.new_program_name.trim().is_empty() {
+                    exe_name
+                        .strip_suffix(".exe")
+                        .unwrap_or(&exe_name)
+                        .to_string()
+                } else {
+                    self.new_program_name.trim().to_string()
+                };
                 self.config.programs.push(ProgramRule {
-                    exe_name: "custom_app.exe".into(),
-                    display_name: "Custom GPU App".into(),
-                    category: "GPU App".into(),
-                    overlay_state: OverlayState::Excluded,
+                    exe_name: exe_name.clone(),
+                    display_name,
+                    category: "Game".into(),
+                    overlay_state: OverlayState::Active,
                     profile_slot: None,
                     fps_limit: None,
-                    user_override: false,
+                    user_override: true,
                 });
+                self.new_program_exe.clear();
+                self.new_program_name.clear();
+                self.sync_programs();
+                self.status_toast = Some(format!("Added {exe_name} to allowlist"));
             }
             Message::SetSettingsTab(tab) => self.settings_tab = tab,
             Message::ToggleCloseToTray => {
@@ -1075,6 +744,9 @@ impl AetherApp {
             Message::ToggleHideOsdInShots => {
                 self.config.settings.auto_hide_in_screenshots =
                     !self.config.settings.auto_hide_in_screenshots;
+                self.config.osd.exclude_from_capture =
+                    self.config.settings.auto_hide_in_screenshots;
+                self.sync_osd();
             }
             Message::ToggleVoltageUnlock => {
                 self.config.settings.voltage_unlocked = !self.config.settings.voltage_unlocked;
@@ -1093,6 +765,8 @@ impl AetherApp {
                 Ok(cfg) => {
                     self.theme = id_to_theme(cfg.settings.theme);
                     self.config = cfg;
+                    self.sync_osd();
+                    self.sync_programs();
                     self.status_toast = Some("Reloaded config from disk".into());
                 }
                 Err(e) => self.status_toast = Some(e.to_string()),
@@ -1100,6 +774,8 @@ impl AetherApp {
             Message::FactoryReset => {
                 self.config = AetherConfig::default();
                 self.theme = id_to_theme(self.config.settings.theme);
+                self.sync_osd();
+                self.sync_programs();
                 self.status_toast = Some("Factory defaults restored".into());
             }
             #[cfg(not(feature = "ms_store"))]
@@ -1109,7 +785,22 @@ impl AetherApp {
             }
             #[cfg(not(feature = "ms_store"))]
             Message::CheckUpdates => {
-                self.update_status = "Up to date (checked GitHub Releases manifest)".into();
+                self.update_status = "Checking GitHub Releases...".into();
+                let (tx, rx) = std::sync::mpsc::channel();
+                self.update_rx = Some(rx);
+                let _ = std::thread::Builder::new()
+                    .name("aether-updater".into())
+                    .spawn(move || {
+                        let status = match aether_engine::updater::fetch_github_latest(
+                            env!("CARGO_PKG_VERSION"),
+                            "AmerAlreyahi/Aether",
+                        ) {
+                            Ok(Some(m)) => format!("Update available: v{}", m.version),
+                            Ok(None) => format!("Up to date (v{})", env!("CARGO_PKG_VERSION")),
+                            Err(e) => format!("Update check unavailable: {e}"),
+                        };
+                        let _ = tx.send(status);
+                    });
             }
             Message::OpenReportModal => self.report_modal_open = true,
             Message::CloseReportModal => self.report_modal_open = false,
@@ -1119,13 +810,25 @@ impl AetherApp {
             Message::ToggleAttachDiagnostics => {
                 self.attach_diagnostics = !self.attach_diagnostics;
             }
+            Message::ExportReport => match self.export_issue_report() {
+                Ok(path) => {
+                    self.status_toast = Some(format!(
+                        "Saved report to {}",
+                        path.file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("report")
+                    ));
+                    self.report_modal_open = false;
+                }
+                Err(e) => self.status_toast = Some(e),
+            },
             Message::OpenAddSensorsModal => self.add_sensors_modal_open = true,
             Message::CloseAddSensorsModal => self.add_sensors_modal_open = false,
             Message::AddExtraSensor(id) => {
                 if !self.sensors.iter().any(|s| s.id == id)
                     && let Some(def) = EXTRA_SENSORS.iter().find(|d| d.id == id)
                 {
-                    self.sensors.push(s(
+                    self.sensors.push(make_sensor(
                         def.id, def.cat_id, def.name, def.source, def.unit, true, false,
                     ));
                     self.status_toast = Some(format!("Added {}", def.name));

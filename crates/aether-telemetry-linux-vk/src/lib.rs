@@ -149,6 +149,40 @@ impl FrametimePacer {
     }
 }
 
+/// Default Linux shared-memory path exchanging Vulkan layer frametimes with `aether-engine`.
+pub const DEFAULT_SHM_PATH: &str = "/dev/shm/aether-vk-frametimes.bin";
+
+/// Atomically persist a `VkShmHeader` to a shared-memory file (safe little-endian encoding).
+pub fn write_shm_file(path: &std::path::Path, hdr: &VkShmHeader) -> std::io::Result<()> {
+    let mut bytes = [0u8; 32];
+    bytes[0..4].copy_from_slice(&hdr.magic.to_le_bytes());
+    bytes[4..8].copy_from_slice(&hdr.version.to_le_bytes());
+    bytes[8..16].copy_from_slice(&hdr.write_seq.to_le_bytes());
+    bytes[16..24].copy_from_slice(&hdr.frame_count.to_le_bytes());
+    bytes[24..28].copy_from_slice(&hdr.last_frametime_us.to_le_bytes());
+    bytes[28..32].copy_from_slice(&hdr.pid.to_le_bytes());
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Read and validate a `VkShmHeader` written by the Vulkan implicit layer.
+pub fn read_shm_file(path: &std::path::Path) -> Option<VkShmHeader> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < 32 {
+        return None;
+    }
+    let hdr = VkShmHeader {
+        magic: u32::from_le_bytes(bytes[0..4].try_into().ok()?),
+        version: u32::from_le_bytes(bytes[4..8].try_into().ok()?),
+        write_seq: u64::from_le_bytes(bytes[8..16].try_into().ok()?),
+        frame_count: u64::from_le_bytes(bytes[16..24].try_into().ok()?),
+        last_frametime_us: u32::from_le_bytes(bytes[24..28].try_into().ok()?),
+        pid: u32::from_le_bytes(bytes[28..32].try_into().ok()?),
+    };
+    hdr.is_valid().then_some(hdr)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,6 +201,13 @@ mod tests {
         assert_eq!(pacer.record_present_ns(17_667_000), Some(16_667));
         assert_eq!(pacer.header().frame_count, 1);
         assert_eq!(pacer.header().write_seq, 1);
+
+        let tmp =
+            std::env::temp_dir().join(format!("aether-vk-shm-test-{}.bin", std::process::id()));
+        write_shm_file(&tmp, pacer.header()).unwrap();
+        let decoded = read_shm_file(&tmp).unwrap();
+        assert_eq!(decoded, *pacer.header());
+        let _ = std::fs::remove_file(&tmp);
 
         let mut iface = VkNegotiateLayerInterface {
             s_type: 0,

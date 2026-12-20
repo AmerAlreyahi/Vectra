@@ -83,7 +83,8 @@ pub struct LinuxOverlayWorker {
 impl LinuxOverlayWorker {
     pub fn spawn(
         bus: Arc<ArcSwap<TelemetrySnapshot>>,
-        cfg: OsdConfig,
+        cfg: Arc<ArcSwap<OsdConfig>>,
+        app_allowed: Arc<AtomicBool>,
         refresh_interval: Duration,
     ) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
@@ -93,7 +94,10 @@ impl LinuxOverlayWorker {
             .spawn(move || {
                 let mut fmt = LinuxOverlayFormatter::new(bus, None);
                 while !stop_flag.load(Ordering::Relaxed) {
-                    let _ = fmt.render_into_buffer(&cfg);
+                    let osd = cfg.load();
+                    if osd.enabled && app_allowed.load(Ordering::Relaxed) {
+                        let _ = fmt.render_into_buffer(&osd);
+                    }
                     thread::sleep(refresh_interval);
                 }
             })?;
@@ -138,8 +142,10 @@ mod tests {
         assert!(out.contains("GPU0"));
         assert!(out.contains("100 FPS"));
 
+        let osd_cfg = Arc::new(ArcSwap::from_pointee(OsdConfig::default()));
+        let app_allowed = Arc::new(AtomicBool::new(true));
         let worker =
-            LinuxOverlayWorker::spawn(bus, OsdConfig::default(), Duration::from_millis(10))
+            LinuxOverlayWorker::spawn(bus, osd_cfg, app_allowed, Duration::from_millis(10))
                 .unwrap();
         thread::sleep(Duration::from_millis(25));
         drop(worker);

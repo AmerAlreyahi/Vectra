@@ -160,3 +160,45 @@ impl GpuBackend for LinuxSysfsGpuBackend {
         self.restore_auto_fans()
     }
 }
+
+/// Match a running Linux process from `/proc/*/comm` against known game executable basenames.
+pub fn detect_active_game_process(known_exes: &[String]) -> Option<String> {
+    if known_exes.is_empty() {
+        return None;
+    }
+    let lowered: Vec<String> = known_exes.iter().map(|s| s.to_ascii_lowercase()).collect();
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(entries) = std::fs::read_dir("/proc") else {
+            return None;
+        };
+        for entry in entries.flatten() {
+            let fname = entry.file_name();
+            if !fname.to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            if let Ok(comm) = std::fs::read_to_string(entry.path().join("comm")) {
+                let proc_name = comm.trim().to_ascii_lowercase();
+                if let Some(matched) = lowered
+                    .iter()
+                    .find(|exe| *exe == &proc_name || exe.strip_suffix(".exe") == Some(&proc_name))
+                {
+                    return Some(matched.clone());
+                }
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = lowered;
+    None
+}
+
+#[cfg(test)]
+mod proc_detect_tests {
+    use super::*;
+
+    #[test]
+    fn empty_known_exes_returns_none() {
+        assert_eq!(detect_active_game_process(&[]), None);
+    }
+}

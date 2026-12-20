@@ -94,7 +94,7 @@ pub(crate) fn report_issue_dialog<'a>(
         row![
             container(text("")).width(Length::Fill),
             btn_secondary("Close", Message::CloseReportModal, t),
-            btn_primary("Done", Message::CloseReportModal, t),
+            btn_primary("Export Report", Message::ExportReport, t),
         ]
         .spacing(8)
         .width(Length::Fill),

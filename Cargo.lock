@@ -60,7 +60,16 @@ name = "aether-engine"
 version = "0.1.0"
 dependencies = [
  "aether-core",
+ "aether-hal-linux",
  "aether-hal-trait",
+ "aether-hal-win-amd",
+ "aether-hal-win-intel",
+ "aether-hal-win-nvidia",
+ "aether-hal-win-sensors",
+ "aether-overlay-linux",
+ "aether-overlay-win",
+ "aether-telemetry-etw",
+ "aether-telemetry-linux-vk",
  "arc-swap",
  "crossbeam-channel",
  "ed25519-dalek",

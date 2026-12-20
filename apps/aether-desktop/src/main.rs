@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Aether Desktop — Iced UI + `--daemon` background mode.
 
+mod messages;
+mod sensors;
 mod state;
 mod views;
 
@@ -8,21 +11,52 @@ use std::time::Duration;
 
 use iced::futures::SinkExt as _;
 use iced::{Element, Size, Subscription, Theme, stream};
-use state::{AetherApp, Message};
+use state::{AetherApp, Message, ViewId};
+
+fn parse_initial_view(args: &[String]) -> ViewId {
+    for pair in args.windows(2) {
+        if pair[0] == "--view"
+            && let Some(v) = ViewId::from_cli(&pair[1])
+        {
+            return v;
+        }
+    }
+    ViewId::Osd
+}
 
 fn main() -> iced::Result {
     let args: Vec<String> = std::env::args().collect();
     let mock_mode = args.iter().any(|a| a == "--mock");
     let daemon_mode = args.iter().any(|a| a == "--daemon");
+    let live_overlay = args.iter().any(|a| a == "--live-overlay");
+    let initial_view = parse_initial_view(&args);
 
     if daemon_mode {
+        let cfg =
+            aether_engine::ProfileStore::new(aether_engine::ProfileStore::default_config_path())
+                .load()
+                .unwrap_or_default();
         let lock_path = aether_engine::ProfileStore::default_lock_path();
         let sock_path = std::env::temp_dir().join("aether-desktop-daemon.ipc");
-        let engine = aether_engine::EngineHandle::spawn_mock(
-            lock_path,
-            Duration::from_millis(500),
-            Duration::from_secs(10),
-        );
+        let engine = if mock_mode {
+            aether_engine::EngineHandle::spawn_mock_with_options(
+                lock_path,
+                Duration::from_millis(500),
+                Duration::from_secs(10),
+                cfg.osd,
+                cfg.programs,
+                live_overlay,
+            )
+        } else {
+            aether_engine::EngineHandle::spawn_live(
+                lock_path,
+                Duration::from_millis(cfg.settings.poll_interval_ms.max(250)),
+                Duration::from_secs(10),
+                cfg.osd,
+                cfg.programs,
+                true,
+            )
+        };
         if args.iter().any(|a| a == "--smoke") {
             eprintln!("Aether daemon started (mock={mock_mode}, smoke=true).");
             std::thread::sleep(Duration::from_millis(50));
@@ -36,7 +70,7 @@ fn main() -> iced::Result {
             aether_engine::IpcRequest::Ping => aether_engine::IpcResponse::Pong,
             aether_engine::IpcRequest::Status => aether_engine::IpcResponse::Status {
                 version: env!("CARGO_PKG_VERSION").into(),
-                active_profile: 3,
+                active_profile: cfg.active_profile_slot,
                 watchdog_tripped: engine
                     .as_ref()
                     .map(|e| e.latest_snapshot().watchdog_tripped)
@@ -57,12 +91,17 @@ fn main() -> iced::Result {
         return Ok(());
     }
 
-    iced::application(move || AetherApp::new(mock_mode), update, view)
-        .title("Aether — GPU Control & Overlay")
-        .theme(theme)
-        .subscription(subscription)
-        .window_size(Size::new(1280.0, 820.0))
-        .run()
+    iced::application(
+        move || AetherApp::new_with_options(mock_mode, live_overlay, initial_view),
+        update,
+        view,
+    )
+    .title("Aether — GPU Control & Overlay")
+    .theme(theme)
+    .subscription(subscription)
+    .centered()
+    .window_size(Size::new(1240.0, 740.0))
+    .run()
 }
 
 fn update(app: &mut AetherApp, msg: Message) {
@@ -105,7 +144,6 @@ fn subscription(_app: &AetherApp) -> Subscription<Message> {
 mod tests {
     use super::*;
     use aether_ui_kit::MatteThemeKind;
-    use state::ViewId;
 
     #[test]
     fn app_state_transitions_work_cleanly() {
@@ -123,5 +161,39 @@ mod tests {
         let before = app.sensors.len();
         app.update(Message::AddExtraSensor("pc_latency".into()));
         assert_eq!(app.sensors.len(), before + 1);
+    }
+
+    #[test]
+    fn custom_program_report_export_and_live_sync_work() {
+        let mut app = AetherApp::new(true);
+        let before_progs = app.config.programs.len();
+        app.update(Message::NewProgramExeChanged("cyberpunk2077.exe".into()));
+        app.update(Message::NewProgramNameChanged("Cyberpunk 2077".into()));
+        app.update(Message::AddCustomProgram);
+        assert_eq!(app.config.programs.len(), before_progs + 1);
+        assert_eq!(
+            app.config.programs.last().unwrap().display_name,
+            "Cyberpunk 2077"
+        );
+
+        app.update(Message::SetPollRateLabel("1000 ms".into()));
+        assert_eq!(app.config.settings.poll_interval_ms, 1000);
+
+        app.update(Message::SearchChanged("gpu".into()));
+        assert_eq!(app.sensor_search, "gpu");
+        assert_eq!(app.prog_search, "gpu");
+
+        app.update(Message::IssueTitleChanged("Test report".into()));
+        app.update(Message::IssueDetailsChanged("Repro steps".into()));
+        let report_path = app.export_issue_report().unwrap();
+        let text = std::fs::read_to_string(&report_path).unwrap();
+        assert!(text.contains("Test report"));
+        assert!(text.contains("Aether v"));
+        let _ = std::fs::remove_file(&report_path);
+
+        assert_eq!(
+            parse_initial_view(&["aether".into(), "--view".into(), "tune".into()]),
+            ViewId::Tune
+        );
     }
 }

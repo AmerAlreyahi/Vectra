@@ -13,15 +13,15 @@ pub mod watchdog;
 
 pub use app_filter::{
     AppFilterDecision, AutoProfileSwitcher, BUILTIN_DENYLIST, DiscoveredGame, SmartAppFilter,
-    parse_epic_manifest, parse_steam_appmanifest, parse_steam_library_folders,
-    scan_epic_manifests_dir, scan_steam_root,
+    discover_installed_games, parse_epic_manifest, parse_steam_appmanifest,
+    parse_steam_library_folders, scan_epic_manifests_dir, scan_steam_root,
 };
 pub use arc_swap::ArcSwap as Bus;
 pub use fan_controller::FanController;
 pub use frametime::FrametimeTracker;
 pub use ipc::{IpcRequest, IpcResponse};
 pub use profiles::ProfileStore;
-pub use runtime::{EngineCmd, EngineEvent, EngineHandle};
+pub use runtime::{EngineBackendMode, EngineCmd, EngineEvent, EngineHandle};
 pub use watchdog::{OcWatchdog, WatchdogState};
 
 #[cfg(test)]
@@ -416,5 +416,48 @@ mod tests {
         updater::stage_verified_update(payload, &hex, &sig, pk.as_bytes(), &dest).unwrap();
         assert_eq!(fs::read(&dest).unwrap(), payload);
         let _ = fs::remove_file(&dest);
+    }
+
+    #[test]
+    fn live_command_updates_and_game_discovery_work() {
+        let lock = temp_lock_path("cmd_updates");
+        let _ = fs::remove_file(&lock);
+        let engine = EngineHandle::spawn_mock_with_options(
+            lock,
+            Duration::from_millis(20),
+            Duration::from_millis(80),
+            aether_core::OsdConfig::default(),
+            Vec::new(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(engine.backend_mode(), EngineBackendMode::Mock);
+        assert_eq!(engine.all_gpus().len(), 1);
+
+        let next_osd = aether_core::OsdConfig {
+            enabled: false,
+            ..Default::default()
+        };
+        engine.send(EngineCmd::UpdateOsdConfig(next_osd)).unwrap();
+        engine
+            .send(EngineCmd::UpdateProgramRules(vec![ProgramRule {
+                exe_name: "game.exe".into(),
+                display_name: "Game".into(),
+                category: "Game".into(),
+                overlay_state: OverlayState::Active,
+                profile_slot: Some(3),
+                fps_limit: Some(120),
+                user_override: false,
+            }]))
+            .unwrap();
+        engine
+            .send(EngineCmd::SetPollInterval(Duration::from_millis(50)))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        assert!(!engine.osd_config_bus().load().enabled);
+
+        // Auto-discovery never panics even when game launchers are absent.
+        let discovered = discover_installed_games();
+        assert!(discovered.iter().all(|r| r.category == "Game"));
     }
 }

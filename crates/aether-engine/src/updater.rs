@@ -105,6 +105,38 @@ pub fn verify_manifest_signature(
     key.verify(payload, &sig).is_ok()
 }
 
+/// Fetch and compare GitHub Releases `latest.json` using system `curl` (no shell, 6 s timeout).
+pub fn fetch_github_latest(
+    current_version: &str,
+    repo: &str,
+) -> Result<Option<ReleaseManifest>, String> {
+    let url = format!("https://github.com/{repo}/releases/latest/download/latest.json");
+    let output = std::process::Command::new("curl")
+        .args([
+            "--max-time",
+            "6",
+            "--silent",
+            "--show-error",
+            "--fail",
+            "--location",
+        ])
+        .arg(&url)
+        .output()
+        .map_err(|e| format!("failed to run curl: {e}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let msg = stderr.trim();
+        return Err(if msg.is_empty() {
+            format!("update check failed (exit {:?})", output.status.code())
+        } else {
+            format!("update check failed: {msg}")
+        });
+    }
+    let body =
+        String::from_utf8(output.stdout).map_err(|e| format!("invalid UTF-8 manifest: {e}"))?;
+    parse_and_compare(current_version, &body)
+}
+
 /// Verify both Ed25519 signature and SHA-256 digest before atomically staging an update binary.
 pub fn stage_verified_update(
     bytes: &[u8],

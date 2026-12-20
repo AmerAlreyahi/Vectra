@@ -99,7 +99,7 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
             Message::SearchChanged,
             t,
         ))
-        .width(Length::Fixed(300.0)),
+        .width(Length::Fixed(240.0)),
         container(text("")).width(Length::Fill),
         osd_pill,
         btn_secondary("Theme", Message::CycleTheme, t),
@@ -189,6 +189,29 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
                 background: Some(Background::Color(t.danger_bg)),
                 border: Border {
                     color: t.danger_text,
+                    width: 1.0,
+                    radius: Radius::from(8.0),
+                },
+                ..Default::default()
+            }),
+        );
+    }
+    if let Some(toast) = &app.status_toast {
+        body_col = body_col.push(
+            container(
+                row![
+                    text(toast).size(12).color(t.text_primary),
+                    container(text("")).width(Length::Fill),
+                    btn_secondary("Dismiss", Message::DismissToast, t),
+                ]
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+            )
+            .padding(Padding::from([8, 12]))
+            .style(move |_| container::Style {
+                background: Some(Background::Color(t.bg_active_row)),
+                border: Border {
+                    color: t.border_card,
                     width: 1.0,
                     radius: Radius::from(8.0),
                 },
