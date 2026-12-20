@@ -106,6 +106,10 @@ impl GpuBackend for NvApiGpuBackend {
                 aether_core::FanMode::Manual(duty) => self.set_fan_duty(duty)?,
                 aether_core::FanMode::Curve(_) => {}
             }
+            let _ = self._session.set_power_limit_millipercent(
+                self.gpu_handle,
+                crate::nvapi_ids::encode_nvapi_power_limit_millipercent(request.power_limit_pct),
+            );
             self.set_global_fps_limit(request.fps_limit)?;
             Ok(())
         }
@@ -213,6 +217,7 @@ mod win {
         DRS_SETTING_FRL_FPS, NVAPI_DRS_CREATE_SESSION, NVAPI_DRS_DESTROY_SESSION,
         NVAPI_DRS_GET_BASE_PROFILE, NVAPI_DRS_LOAD_SETTINGS, NVAPI_DRS_SAVE_SETTINGS,
         NVAPI_DRS_SET_SETTING, NVAPI_ENUM_PHYSICAL_GPUS,
+        NVAPI_GPU_CLIENT_POWER_POLICIES_SET_STATUS,
         NVAPI_GPU_CLOCK_CLIENT_CLK_VF_POINTS_GET_STATUS, NVAPI_GPU_GET_ALL_CLOCK_FREQUENCIES,
         NVAPI_GPU_GET_COOLER_SETTINGS, NVAPI_GPU_GET_DYNAMIC_PSTATES_INFO_EX,
         NVAPI_GPU_GET_FULL_NAME, NVAPI_GPU_GET_THERMAL_SETTINGS, NVAPI_GPU_RESTORE_COOLER_SETTINGS,
@@ -241,6 +246,22 @@ mod win {
     type DrsSetSettingFn =
         unsafe extern "C" fn(*mut c_void, *mut c_void, *const NvDrsSetting) -> i32;
     type DrsSaveSettingsFn = unsafe extern "C" fn(*mut c_void) -> i32;
+    type SetPowerPoliciesFn = unsafe extern "C" fn(*mut c_void, *const NvPowerPolicyStatus) -> i32;
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct NvPowerPolicyEntry {
+        pstate: u32,
+        domain_id: u32,
+        power: u32,
+    }
+
+    #[repr(C)]
+    struct NvPowerPolicyStatus {
+        version: u32,
+        count: u32,
+        entries: [NvPowerPolicyEntry; 4],
+    }
 
     const NVAPI_MAX_PHYSICAL_GPUS: usize = 64;
     const NVAPI_SHORT_STRING_MAX: usize = 64;
@@ -618,6 +639,37 @@ mod win {
                 return Err(HalError::DriverError {
                     code: status,
                     context: "NvAPI_GPU_RestoreCoolerSettings".into(),
+                });
+            }
+            Ok(())
+        }
+
+        pub(super) fn set_power_limit_millipercent(
+            &self,
+            gpu: *mut c_void,
+            millipercent: u32,
+        ) -> Result<(), HalError> {
+            let func: SetPowerPoliciesFn = self.resolve(
+                NVAPI_GPU_CLIENT_POWER_POLICIES_SET_STATUS,
+                "NvAPI_GPU_ClientPowerPoliciesSetStatus",
+            )?;
+            let mut entries = [NvPowerPolicyEntry::default(); 4];
+            entries[0] = NvPowerPolicyEntry {
+                pstate: 0,
+                domain_id: 0,
+                power: millipercent,
+            };
+            let status_struct = NvPowerPolicyStatus {
+                version: (std::mem::size_of::<NvPowerPolicyStatus>() as u32) | (1 << 16),
+                count: 1,
+                entries,
+            };
+            // SAFETY: `status_struct` matches NVAPI v1 power-policy status layout and version encoding.
+            let st = unsafe { func(gpu, &status_struct) };
+            if st != NVAPI_OK {
+                return Err(HalError::DriverError {
+                    code: st,
+                    context: "NvAPI_GPU_ClientPowerPoliciesSetStatus".into(),
                 });
             }
             Ok(())

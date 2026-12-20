@@ -116,18 +116,57 @@ pub fn new_frametime_channel() -> (rtrb::Producer<u32>, rtrb::Consumer<u32>) {
     RingBuffer::new(1024)
 }
 
+/// Tracks monotonic frame deltas and updates `VkShmHeader` with zero heap allocation.
+pub struct FrametimePacer {
+    header: VkShmHeader,
+    last_ts_ns: Option<u64>,
+}
+
+impl FrametimePacer {
+    pub const fn new(pid: u32) -> Self {
+        Self {
+            header: VkShmHeader::new(pid),
+            last_ts_ns: None,
+        }
+    }
+
+    pub fn header(&self) -> &VkShmHeader {
+        &self.header
+    }
+
+    /// Record a present timestamp in nanoseconds and return the delta in microseconds.
+    pub fn record_present_ns(&mut self, ts_ns: u64) -> Option<u32> {
+        let delta_us = self
+            .last_ts_ns
+            .map(|prev| (ts_ns.saturating_sub(prev) / 1000) as u32);
+        self.last_ts_ns = Some(ts_ns);
+        if let Some(us) = delta_us {
+            self.header.last_frametime_us = us;
+            self.header.frame_count = self.header.frame_count.wrapping_add(1);
+            self.header.write_seq = self.header.write_seq.wrapping_add(1);
+        }
+        delta_us
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn shm_header_channel_and_vk_negotiation_work() {
+    fn shm_header_channel_pacer_and_vk_negotiation_work() {
         let hdr = VkShmHeader::new(42);
         assert!(hdr.is_valid());
         let (mut p, mut c) = new_frametime_channel();
         p.push(16_667).unwrap();
         let tel = sample_to_telemetry(c.pop().unwrap());
         assert!((tel.fps - 60.0).abs() < 0.2);
+
+        let mut pacer = FrametimePacer::new(42);
+        assert_eq!(pacer.record_present_ns(1_000_000), None);
+        assert_eq!(pacer.record_present_ns(17_667_000), Some(16_667));
+        assert_eq!(pacer.header().frame_count, 1);
+        assert_eq!(pacer.header().write_seq, 1);
 
         let mut iface = VkNegotiateLayerInterface {
             s_type: 0,

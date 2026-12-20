@@ -13,7 +13,8 @@ pub mod watchdog;
 
 pub use app_filter::{
     AppFilterDecision, AutoProfileSwitcher, BUILTIN_DENYLIST, DiscoveredGame, SmartAppFilter,
-    parse_steam_appmanifest, parse_steam_library_folders, scan_steam_root,
+    parse_epic_manifest, parse_steam_appmanifest, parse_steam_library_folders,
+    scan_epic_manifests_dir, scan_steam_root,
 };
 pub use arc_swap::ArcSwap as Bus;
 pub use fan_controller::FanController;
@@ -309,6 +310,90 @@ mod tests {
                 ..
             }
         ));
+
+        // Persistent multi-request loop test: Ping -> Status -> Shutdown.
+        let loop_path = temp_lock_path("ipc_loop").with_file_name("aether_loop.sock");
+        let lp_srv = loop_path.clone();
+        let mut seen = Vec::new();
+        #[cfg(unix)]
+        let srv2 = std::thread::spawn(move || {
+            ipc::serve_loop_unix(&lp_srv, |req| {
+                seen.push(req.clone());
+                match req {
+                    IpcRequest::Ping => IpcResponse::Pong,
+                    IpcRequest::Status => IpcResponse::Status {
+                        version: "0.1.0".into(),
+                        active_profile: 3,
+                        watchdog_tripped: false,
+                    },
+                    _ => IpcResponse::Ok,
+                }
+            })
+            .unwrap();
+            seen
+        });
+        #[cfg(not(unix))]
+        let srv2 = std::thread::spawn(move || {
+            ipc::serve_loop_loopback(&lp_srv, |req| {
+                seen.push(req.clone());
+                match req {
+                    IpcRequest::Ping => IpcResponse::Pong,
+                    IpcRequest::Status => IpcResponse::Status {
+                        version: "0.1.0".into(),
+                        active_profile: 3,
+                        watchdog_tripped: false,
+                    },
+                    _ => IpcResponse::Ok,
+                }
+            })
+            .unwrap();
+            seen
+        });
+        for _ in 0..40 {
+            if loop_path.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        #[cfg(unix)]
+        {
+            assert_eq!(
+                ipc::send_unix(&loop_path, &IpcRequest::Ping).unwrap(),
+                IpcResponse::Pong
+            );
+            assert!(matches!(
+                ipc::send_unix(&loop_path, &IpcRequest::ApplyProfile(4)).unwrap(),
+                IpcResponse::Ok
+            ));
+            assert_eq!(
+                ipc::send_unix(&loop_path, &IpcRequest::Shutdown).unwrap(),
+                IpcResponse::Ok
+            );
+        }
+        #[cfg(not(unix))]
+        {
+            assert_eq!(
+                ipc::send_loopback(&loop_path, &IpcRequest::Ping).unwrap(),
+                IpcResponse::Pong
+            );
+            assert!(matches!(
+                ipc::send_loopback(&loop_path, &IpcRequest::ApplyProfile(4)).unwrap(),
+                IpcResponse::Ok
+            ));
+            assert_eq!(
+                ipc::send_loopback(&loop_path, &IpcRequest::Shutdown).unwrap(),
+                IpcResponse::Ok
+            );
+        }
+        assert_eq!(srv2.join().unwrap().len(), 3);
+
+        // Epic Games `.item` manifest + default config path check.
+        let epic_json = r#"{"DisplayName":"Alan Wake 2","InstallLocation":"D:\\Games\\AlanWake2"}"#;
+        let epic_game = parse_epic_manifest(epic_json).unwrap();
+        assert_eq!(epic_game.title, "Alan Wake 2");
+        assert_eq!(epic_game.source, "Epic");
+        assert!(ProfileStore::default_config_path().ends_with("aether.toml"));
+        assert!(ProfileStore::default_lock_path().ends_with("pending_oc.lock"));
     }
 
     #[cfg(not(feature = "ms_store"))]

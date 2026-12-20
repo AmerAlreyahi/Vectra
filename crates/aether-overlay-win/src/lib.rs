@@ -2,6 +2,9 @@
 
 use std::fmt::Write as _;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use aether_core::{OsdConfig, TelemetrySnapshot};
 use arc_swap::ArcSwap;
@@ -80,6 +83,52 @@ impl Default for OverlayWindowConfig {
     }
 }
 
+/// Dedicated OS thread owning the click-through HUD window decoupled from Iced.
+pub struct WinOverlayWorker {
+    stop: Arc<AtomicBool>,
+    join: Option<JoinHandle<()>>,
+}
+
+impl WinOverlayWorker {
+    pub fn spawn(
+        bus: Arc<ArcSwap<TelemetrySnapshot>>,
+        osd_cfg: OsdConfig,
+        win_cfg: OverlayWindowConfig,
+        refresh_interval: Duration,
+    ) -> std::io::Result<Self> {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = Arc::clone(&stop);
+        let join = thread::Builder::new()
+            .name("aether-overlay-win".into())
+            .spawn(move || {
+                #[cfg(windows)]
+                win::run_worker_loop(bus, osd_cfg, win_cfg, refresh_interval, stop_flag);
+                #[cfg(not(windows))]
+                {
+                    let _ = win_cfg;
+                    let mut fmt = WinOverlayFormatter::new(bus, None);
+                    while !stop_flag.load(Ordering::Relaxed) {
+                        let _ = fmt.render_into_buffer(&osd_cfg);
+                        thread::sleep(refresh_interval);
+                    }
+                }
+            })?;
+        Ok(Self {
+            stop,
+            join: Some(join),
+        })
+    }
+}
+
+impl Drop for WinOverlayWorker {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(h) = self.join.take() {
+            let _ = h.join();
+        }
+    }
+}
+
 /// Verify creation, extended click-through window styles, and clean destruction
 /// of a zero-DLL-injection Win32 layered overlay window.
 pub fn smoke_test_clickthrough_window(cfg: OverlayWindowConfig) -> Result<String, String> {
@@ -96,22 +145,30 @@ pub fn smoke_test_clickthrough_window(cfg: OverlayWindowConfig) -> Result<String
 
 #[cfg(windows)]
 mod win {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::thread;
+    use std::time::Duration;
+
+    use aether_core::{OsdConfig, TelemetrySnapshot};
+    use arc_swap::ArcSwap;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GetWindowLongW, SetWindowDisplayAffinity,
-        WDA_EXCLUDEFROMCAPTURE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_POPUP,
+        CreateWindowExW, DestroyWindow, GWL_EXSTYLE, GetWindowLongW, LWA_ALPHA,
+        SetLayeredWindowAttributes, SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+        WS_POPUP,
     };
 
-    use super::OverlayWindowConfig;
+    use super::{OverlayWindowConfig, WinOverlayFormatter};
 
-    pub(super) fn smoke_test_window(cfg: OverlayWindowConfig) -> Result<String, String> {
+    fn create_layered_window(cfg: OverlayWindowConfig, title_utf8: &str) -> *mut core::ffi::c_void {
         let class_name: Vec<u16> = "STATIC\0".encode_utf16().collect();
-        let title: Vec<u16> = "AetherOverlaySmoke\0".encode_utf16().collect();
+        let mut title: Vec<u16> = title_utf8.encode_utf16().collect();
+        title.push(0);
         let ex_style =
             WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
 
-        // SAFETY: `STATIC` is a built-in Win32 class; strings are NUL-terminated UTF-16.
-        // The created window is destroyed immediately before returning.
+        // SAFETY: `STATIC` is a built-in Win32 class and both strings are NUL-terminated UTF-16.
         let hwnd = unsafe {
             CreateWindowExW(
                 ex_style,
@@ -128,6 +185,44 @@ mod win {
                 std::ptr::null(),
             )
         };
+        if !hwnd.is_null() {
+            // SAFETY: `hwnd` is a valid layered window handle.
+            unsafe {
+                let _ = SetLayeredWindowAttributes(hwnd, 0, 210, LWA_ALPHA);
+            }
+            if cfg.exclude_from_capture {
+                // SAFETY: `hwnd` is valid; failure on older builds is non-fatal.
+                unsafe {
+                    let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+                }
+            }
+        }
+        hwnd
+    }
+
+    pub(super) fn run_worker_loop(
+        bus: Arc<ArcSwap<TelemetrySnapshot>>,
+        osd_cfg: OsdConfig,
+        win_cfg: OverlayWindowConfig,
+        refresh_interval: Duration,
+        stop: Arc<AtomicBool>,
+    ) {
+        let hwnd = create_layered_window(win_cfg, "AetherOverlayHUD");
+        let mut fmt = WinOverlayFormatter::new(bus, None);
+        while !stop.load(Ordering::Relaxed) {
+            let _ = fmt.render_into_buffer(&osd_cfg);
+            thread::sleep(refresh_interval);
+        }
+        if !hwnd.is_null() {
+            // SAFETY: `hwnd` was created on this thread and is destroyed once before exit.
+            unsafe {
+                DestroyWindow(hwnd);
+            }
+        }
+    }
+
+    pub(super) fn smoke_test_window(cfg: OverlayWindowConfig) -> Result<String, String> {
+        let hwnd = create_layered_window(cfg, "AetherOverlaySmoke");
         if hwnd.is_null() {
             return Err("CreateWindowExW failed for click-through overlay".into());
         }
@@ -161,7 +256,7 @@ mod tests {
     use aether_core::GpuTelemetry;
 
     #[test]
-    fn formatter_reuses_buffer_and_respects_enabled_flag() {
+    fn formatter_and_worker_lifecycle() {
         let snap = TelemetrySnapshot {
             gpus: vec![GpuTelemetry {
                 temperature_c: 61.0,
@@ -174,12 +269,22 @@ mod tests {
             ..TelemetrySnapshot::default()
         };
         let bus = Arc::new(ArcSwap::from_pointee(snap));
-        let mut fmt = WinOverlayFormatter::new(bus, None);
+        let mut fmt = WinOverlayFormatter::new(Arc::clone(&bus), None);
         let mut cfg = OsdConfig::default();
         let text = fmt.render_into_buffer(&cfg);
         assert!(text.contains("GPU0"));
         assert!(text.contains("1749 MHz"));
         cfg.enabled = false;
         assert!(fmt.render_into_buffer(&cfg).is_empty());
+
+        let worker = WinOverlayWorker::spawn(
+            bus,
+            OsdConfig::default(),
+            OverlayWindowConfig::default(),
+            Duration::from_millis(10),
+        )
+        .unwrap();
+        thread::sleep(Duration::from_millis(25));
+        drop(worker);
     }
 }

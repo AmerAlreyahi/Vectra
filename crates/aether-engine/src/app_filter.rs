@@ -217,6 +217,38 @@ pub fn scan_steam_root(steam_root: &Path) -> Vec<DiscoveredGame> {
     games
 }
 
+/// Parse an Epic Games Launcher `.item` JSON manifest file.
+pub fn parse_epic_manifest(json: &str) -> Option<DiscoveredGame> {
+    let val: serde_json::Value = serde_json::from_str(json).ok()?;
+    let title = val.get("DisplayName")?.as_str()?.to_string();
+    let install_dir = val.get("InstallLocation")?.as_str()?.to_string();
+    if title.is_empty() || install_dir.is_empty() {
+        return None;
+    }
+    Some(DiscoveredGame {
+        title,
+        install_dir,
+        source: "Epic",
+    })
+}
+
+/// Scan an Epic Games `Manifests/` directory for `.item` game entries.
+pub fn scan_epic_manifests_dir(dir: &Path) -> Vec<DiscoveredGame> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut games = Vec::new();
+    for entry in entries.flatten() {
+        if entry.path().extension().and_then(|e| e.to_str()) == Some("item")
+            && let Ok(text) = fs::read_to_string(entry.path())
+            && let Some(game) = parse_epic_manifest(&text)
+        {
+            games.push(game);
+        }
+    }
+    games
+}
+
 /// Stateful 2D/3D foreground auto-profile switcher built on `SmartAppFilter`.
 #[derive(Debug, Clone)]
 pub struct AutoProfileSwitcher {

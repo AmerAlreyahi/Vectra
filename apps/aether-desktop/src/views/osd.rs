@@ -53,6 +53,14 @@ fn palette_colors(p: OsdPaletteId) -> (&'static str, Color, Color, Color, Color)
 }
 
 pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
+    let poll_options = ["250 ms", "500 ms", "1000 ms", "2000 ms"];
+    let cur_poll = match app.config.settings.poll_interval_ms {
+        250 => "250 ms",
+        1000 => "1000 ms",
+        2000 => "2000 ms",
+        _ => "500 ms",
+    };
+
     let header = row![
         column![
             text("OSD & Sensors").size(24).color(t.text_primary),
@@ -62,8 +70,11 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         ]
         .spacing(4)
         .width(Length::Fill),
+        text("Poll rate:").size(12).color(t.text_muted),
+        rounded_dropdown(poll_options, Some(cur_poll), |s| Message::SetPollRateLabel(s.to_string()), t),
         btn_primary("+ Add sensors", Message::OpenAddSensorsModal, t),
     ]
+    .spacing(10)
     .align_y(Alignment::Center)
     .width(Length::Fill);
 
@@ -235,6 +246,16 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             t
         ),
         container(text("")).width(Length::Fill),
+        text(match app.config.osd.position {
+            OsdPosition::Custom { x, y } => format!("{x}, {y} px"),
+            OsdPosition::TopRight => "Top Right".into(),
+            OsdPosition::BottomLeft => "Bottom Left".into(),
+            OsdPosition::BottomRight => "Bottom Right".into(),
+            OsdPosition::TopLeft => "26, 24 px".into(),
+        })
+        .size(12)
+        .font(MONO_FONT)
+        .color(t.text_muted),
         text(format!("{} active", app.active_sensor_count()))
             .size(12)
             .font(MONO_FONT)
@@ -342,6 +363,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             continue;
         }
         let collapsed = app.collapsed_cats.iter().any(|c| c == cat_id);
+        let cat_any_on = items.iter().any(|s| s.in_osd);
         let arrow = if collapsed { ">" } else { "v" };
         tree_rows.push(
             button(
@@ -352,6 +374,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     text(format!("{} sensors", items.len()))
                         .size(11)
                         .color(t.text_muted),
+                    rounded_switch(cat_any_on, Message::ToggleCategoryAllOsd(cat_id.into()), t),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center)

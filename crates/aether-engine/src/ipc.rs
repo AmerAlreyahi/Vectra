@@ -89,6 +89,32 @@ pub fn send_unix(socket_path: &Path, req: &IpcRequest) -> Result<IpcResponse, St
     serde_json::from_str(&resp_line).map_err(|e| format!("ipc decode failed: {e}"))
 }
 
+/// Run a persistent local IPC server on Unix until `IpcRequest::Shutdown` is received.
+#[cfg(unix)]
+pub fn serve_loop_unix(
+    socket_path: &Path,
+    mut handler: impl FnMut(IpcRequest) -> IpcResponse,
+) -> std::io::Result<()> {
+    use std::os::unix::net::UnixListener;
+    let _ = std::fs::remove_file(socket_path);
+    let listener = UnixListener::bind(socket_path)?;
+    for incoming in listener.incoming() {
+        let stream = incoming?;
+        let mut should_stop = false;
+        handle_stream(stream, &mut |req| {
+            if req == IpcRequest::Shutdown {
+                should_stop = true;
+            }
+            handler(req)
+        })?;
+        if should_stop {
+            break;
+        }
+    }
+    let _ = std::fs::remove_file(socket_path);
+    Ok(())
+}
+
 /// Loopback-only (`127.0.0.1:0`) single-request IPC server for Windows.
 #[cfg(not(unix))]
 pub fn serve_once_loopback(
@@ -103,6 +129,33 @@ pub fn serve_once_loopback(
     let res = handle_stream(stream, &mut handler);
     let _ = std::fs::remove_file(addr_file);
     res
+}
+
+/// Persistent loopback-only IPC server on Windows until `IpcRequest::Shutdown` is received.
+#[cfg(not(unix))]
+pub fn serve_loop_loopback(
+    addr_file: &Path,
+    mut handler: impl FnMut(IpcRequest) -> IpcResponse,
+) -> std::io::Result<()> {
+    use std::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let addr = listener.local_addr()?;
+    std::fs::write(addr_file, addr.to_string())?;
+    for incoming in listener.incoming() {
+        let stream = incoming?;
+        let mut should_stop = false;
+        handle_stream(stream, &mut |req| {
+            if req == IpcRequest::Shutdown {
+                should_stop = true;
+            }
+            handler(req)
+        })?;
+        if should_stop {
+            break;
+        }
+    }
+    let _ = std::fs::remove_file(addr_file);
+    Ok(())
 }
 
 /// Send one IPC request over Windows loopback TCP using the port written in `addr_file`.

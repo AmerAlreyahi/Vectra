@@ -3,7 +3,7 @@
 #[cfg(not(feature = "ms_store"))]
 use aether_ui_kit::btn_primary;
 use aether_ui_kit::{
-    MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CONTROL, btn_secondary, card,
+    MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CONTROL, btn_secondary, card, matte_slider,
     rounded_dropdown, rounded_switch, section_kicker, subtle_card,
 };
 use iced::border::Radius;
@@ -240,20 +240,40 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .into(),
         SettingsTab::Fan => card(
             column![
-                setting_row(
-                    "Hysteresis Deadband",
-                    "Default +/-2.5 C prevents audible fan oscillation.",
-                    text(format!("{:.1} C", app.config.settings.fan_hysteresis_c)).size(12).font(MONO_FONT).color(t.text_primary).into(),
-                    t,
-                ),
-                setting_row(
-                    "Slew Rate Limit",
-                    "Caps fan ramp speed so fans never spike abruptly.",
-                    text(format!("{:.1}% / s", app.config.settings.fan_slew_pct_per_sec)).size(12).font(MONO_FONT).color(t.text_primary).into(),
-                    t,
-                ),
+                column![
+                    row![
+                        text("Hysteresis Deadband").size(13).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(format!("{:.1} C", app.config.settings.fan_hysteresis_c)).size(12).font(MONO_FONT).color(t.text_primary),
+                    ],
+                    matte_slider(
+                        1..=8,
+                        app.config.settings.fan_hysteresis_c.round() as i32,
+                        1,
+                        Message::SetFanHysteresis,
+                        t,
+                    ),
+                    text("Default 2.5 C prevents audible fan oscillation.").size(11).color(t.text_muted),
+                ]
+                .spacing(6),
+                column![
+                    row![
+                        text("Slew Rate Limit").size(13).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(format!("{:.0}% / s", app.config.settings.fan_slew_pct_per_sec)).size(12).font(MONO_FONT).color(t.text_primary),
+                    ],
+                    matte_slider(
+                        1..=20,
+                        app.config.settings.fan_slew_pct_per_sec.round() as i32,
+                        1,
+                        Message::SetFanSlewRate,
+                        t,
+                    ),
+                    text("Caps fan ramp speed so fans never spike abruptly.").size(11).color(t.text_muted),
+                ]
+                .spacing(6),
             ]
-            .spacing(14),
+            .spacing(16),
             t,
         )
         .into(),
@@ -386,7 +406,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 setting_row(
                     "Atomic TOML Configuration",
                     "Profiles, OSD rules, and app filters save atomically via temp-file + fsync + rename.",
-                    btn_secondary("Save Now", Message::SaveActiveProfile, t),
+                    row![
+                        btn_secondary("Reload", Message::ReloadConfig, t),
+                        btn_secondary("Save Now", Message::SaveActiveProfile, t),
+                    ]
+                    .spacing(8)
+                    .into(),
                     t,
                 ),
             ]

@@ -6,7 +6,7 @@ use aether_ui_kit::{
 };
 use iced::widget::canvas::{self, Action, Canvas, Event, Geometry, Path, Stroke};
 use iced::widget::{column, container, row, text};
-use iced::{Alignment, Element, Length, Point, Rectangle, Renderer, mouse};
+use iced::{Alignment, Element, Length, Point, Rectangle, Renderer, keyboard, mouse};
 
 use crate::state::{AetherApp, CurveDrawMode, CurveTab, Message};
 
@@ -19,6 +19,25 @@ const PAD_B: f32 = 34.0;
 struct CurveCanvasState {
     dragging_idx: Option<usize>,
     last_press: Option<(usize, std::time::Instant)>,
+    modifiers: keyboard::Modifiers,
+}
+
+/// Pure nearest-X node lookup used by `Freehand Draw` mode.
+pub(crate) fn nearest_x_node(
+    cursor_x: f32,
+    bounds: Rectangle,
+    points: &[(f32, f32)],
+) -> Option<usize> {
+    let plot_w = (bounds.width - PAD_L - PAD_R).max(10.0);
+    points
+        .iter()
+        .enumerate()
+        .map(|(i, &(nx, _))| {
+            let px = PAD_L + nx.clamp(0.0, 1.0) * plot_w;
+            (i, (cursor_x - px).abs())
+        })
+        .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(i, _)| i)
 }
 
 /// Pure hit-test returning the nearest curve node index within `max_dist_px`.
@@ -68,10 +87,18 @@ impl canvas::Program<Message> for CurveCanvasProgram {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<Action<Message>> {
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(m)) = event {
+            state.modifiers = *m;
+            return None;
+        }
         let local = cursor.position_in(bounds)?;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
-                let hit = hit_test_node(local, bounds, &self.points, 22.0)?;
+                let hit = if matches!(self.draw_mode, CurveDrawMode::Freehand) {
+                    nearest_x_node(local.x, bounds, &self.points)?
+                } else {
+                    hit_test_node(local, bounds, &self.points, 22.0)?
+                };
                 let now = std::time::Instant::now();
                 let is_double = state.last_press.is_some_and(|(prev, t)| {
                     prev == hit && now.duration_since(t).as_millis() < 380
@@ -85,9 +112,18 @@ impl canvas::Program<Message> for CurveCanvasProgram {
                 Some(Action::request_redraw().and_capture())
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
-                let idx = state.dragging_idx?;
+                let mut idx = state.dragging_idx?;
+                if matches!(self.draw_mode, CurveDrawMode::Freehand)
+                    && let Some(nearest) = nearest_x_node(local.x, bounds, &self.points)
+                {
+                    idx = nearest;
+                    state.dragging_idx = Some(nearest);
+                }
                 let ny = cursor_y_to_normalized(local.y, bounds);
-                let shift_all = matches!(self.draw_mode, CurveDrawMode::Assist) && idx == 4;
+                let shift_all = state.modifiers.shift()
+                    || (matches!(self.draw_mode, CurveDrawMode::Assist)
+                        && idx == 4
+                        && !state.modifiers.control());
                 Some(
                     Action::publish(Message::CurvePointDrag {
                         idx,
@@ -405,5 +441,7 @@ mod tests {
         assert!((cursor_y_to_normalized(mid.y, bounds) - 0.5).abs() < 0.01);
         assert_eq!(cursor_y_to_normalized(-100.0, bounds), 1.0);
         assert_eq!(cursor_y_to_normalized(999.0, bounds), 0.0);
+        assert_eq!(nearest_x_node(mid.x, bounds, &pts), Some(1));
+        assert_eq!(nearest_x_node(bounds.width, bounds, &pts), Some(2));
     }
 }

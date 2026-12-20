@@ -17,6 +17,32 @@ impl ProfileStore {
         Self { path: path.into() }
     }
 
+    /// Resolve standard OS-local configuration directory (`%APPDATA%\Aether` or `$XDG_CONFIG_HOME/aether`).
+    pub fn default_config_dir() -> PathBuf {
+        #[cfg(windows)]
+        if let Some(appdata) = std::env::var_os("APPDATA") {
+            return PathBuf::from(appdata).join("Aether");
+        }
+        #[cfg(not(windows))]
+        {
+            if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+                return PathBuf::from(xdg).join("aether");
+            }
+            if let Some(home) = std::env::var_os("HOME") {
+                return PathBuf::from(home).join(".config").join("aether");
+            }
+        }
+        std::env::temp_dir().join("aether")
+    }
+
+    pub fn default_config_path() -> PathBuf {
+        Self::default_config_dir().join("aether.toml")
+    }
+
+    pub fn default_lock_path() -> PathBuf {
+        Self::default_config_dir().join("pending_oc.lock")
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }

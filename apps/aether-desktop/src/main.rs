@@ -16,15 +16,44 @@ fn main() -> iced::Result {
     let daemon_mode = args.iter().any(|a| a == "--daemon");
 
     if daemon_mode {
-        // Minimal headless daemon mode: keeps engine alive until terminated.
-        let lock_path = std::path::PathBuf::from("pending_oc.lock");
-        let _engine = aether_engine::EngineHandle::spawn_mock(
+        let lock_path = aether_engine::ProfileStore::default_lock_path();
+        let sock_path = std::env::temp_dir().join("aether-desktop-daemon.ipc");
+        let engine = aether_engine::EngineHandle::spawn_mock(
             lock_path,
             Duration::from_millis(500),
             Duration::from_secs(10),
         );
-        eprintln!("Aether daemon started (mock={mock_mode}).");
-        std::thread::sleep(Duration::from_millis(50));
+        if args.iter().any(|a| a == "--smoke") {
+            eprintln!("Aether daemon started (mock={mock_mode}, smoke=true).");
+            std::thread::sleep(Duration::from_millis(50));
+            return Ok(());
+        }
+        eprintln!(
+            "Aether daemon listening on {} (mock={mock_mode}).",
+            sock_path.display()
+        );
+        let handler = |req: aether_engine::IpcRequest| match req {
+            aether_engine::IpcRequest::Ping => aether_engine::IpcResponse::Pong,
+            aether_engine::IpcRequest::Status => aether_engine::IpcResponse::Status {
+                version: env!("CARGO_PKG_VERSION").into(),
+                active_profile: 3,
+                watchdog_tripped: engine
+                    .as_ref()
+                    .map(|e| e.latest_snapshot().watchdog_tripped)
+                    .unwrap_or(false),
+            },
+            aether_engine::IpcRequest::RestoreFans => {
+                if let Ok(e) = &engine {
+                    let _ = e.send(aether_engine::EngineCmd::RestoreAutoFans);
+                }
+                aether_engine::IpcResponse::Ok
+            }
+            _ => aether_engine::IpcResponse::Ok,
+        };
+        #[cfg(unix)]
+        let _ = aether_engine::ipc::serve_loop_unix(&sock_path, handler);
+        #[cfg(not(unix))]
+        let _ = aether_engine::ipc::serve_loop_loopback(&sock_path, handler);
         return Ok(());
     }
 

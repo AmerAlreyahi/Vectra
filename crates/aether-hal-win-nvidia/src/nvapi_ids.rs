@@ -40,15 +40,22 @@ pub fn encode_drs_fps_value(limit: Option<aether_core::FpsLimit>) -> u32 {
     limit.map(aether_core::FpsLimit::get).unwrap_or(0)
 }
 
+/// Encode a validated power limit percentage into NVAPI millipercent (e.g. 65% -> 65_000).
+pub fn encode_nvapi_power_limit_millipercent(limit: aether_core::PowerLimitPct) -> u32 {
+    limit.get().saturating_mul(1000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aether_core::{FpsLimit, GpuLimits};
+    use aether_core::{FpsLimit, GpuLimits, PowerLimitPct};
 
     #[test]
-    fn drs_fps_encoding_clamps_and_maps_none_to_zero() {
+    fn drs_fps_and_power_encoding_clamp_safely() {
         assert_eq!(encode_drs_fps_value(None), 0);
         let lim = FpsLimit::clamped(141, &GpuLimits::default());
         assert_eq!(encode_drs_fps_value(Some(lim)), 141);
+        let pwr = PowerLimitPct::clamped(65, &GpuLimits::default());
+        assert_eq!(encode_nvapi_power_limit_millipercent(pwr), 65_000);
     }
 }

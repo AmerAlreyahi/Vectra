@@ -1,6 +1,5 @@
 //! Elm-architecture state and messages for Aether Desktop.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use aether_core::{
@@ -257,8 +256,10 @@ pub(crate) enum Message {
     SetOsdPosition(String),
     SetInspectorTab(InspectorTab),
     ToggleCategoryCollapse(String),
+    ToggleCategoryAllOsd(String),
     ExpandAllCategories,
     CollapseAllCategories,
+    SetPollRateLabel(String),
     SelectSensor(String),
     ToggleSensorOsd(String),
     ToggleSensorTray(String),
@@ -289,6 +290,9 @@ pub(crate) enum Message {
     ToggleVoltageUnlock,
     ToggleAutoSwitch2d3d,
     SetLogLevel(String),
+    SetFanHysteresis(i32),
+    SetFanSlewRate(i32),
+    ReloadConfig,
     FactoryReset,
     #[cfg(not(feature = "ms_store"))]
     ToggleAutoUpdate,
@@ -589,8 +593,17 @@ pub(crate) struct AetherApp {
 
 impl AetherApp {
     pub(crate) fn new(mock_mode: bool) -> Self {
-        let cfg_path = std::env::temp_dir().join("aether-config.toml");
-        let lock_path = PathBuf::from("pending_oc.lock");
+        let (cfg_path, lock_path) = if mock_mode {
+            (
+                std::env::temp_dir().join("aether-mock-config.toml"),
+                std::env::temp_dir().join("aether-mock-pending-oc.lock"),
+            )
+        } else {
+            (
+                ProfileStore::default_config_path(),
+                ProfileStore::default_lock_path(),
+            )
+        };
         let store = ProfileStore::new(cfg_path);
         let config = store.load().unwrap_or_default();
         let theme = id_to_theme(config.settings.theme);
@@ -950,6 +963,24 @@ impl AetherApp {
                     self.collapsed_cats.push(cat);
                 }
             }
+            Message::ToggleCategoryAllOsd(cat) => {
+                let any_on = self.sensors.iter().any(|s| s.cat_id == cat && s.in_osd);
+                let target = !any_on;
+                for s in &mut self.sensors {
+                    if s.cat_id == cat {
+                        s.in_osd = target;
+                    }
+                }
+            }
+            Message::SetPollRateLabel(lbl) => {
+                let ms = match lbl.as_str() {
+                    "250 ms" => 250,
+                    "1000 ms" => 1000,
+                    "2000 ms" => 2000,
+                    _ => 500,
+                };
+                self.config.settings.poll_interval_ms = ms;
+            }
             Message::ExpandAllCategories => self.collapsed_cats.clear(),
             Message::CollapseAllCategories => {
                 self.collapsed_cats = vec![
@@ -1052,6 +1083,20 @@ impl AetherApp {
                 self.config.settings.auto_switch_2d_3d = !self.config.settings.auto_switch_2d_3d;
             }
             Message::SetLogLevel(lvl) => self.config.settings.log_level = lvl,
+            Message::SetFanHysteresis(v) => {
+                self.config.settings.fan_hysteresis_c = (v as f32).clamp(1.0, 8.0);
+            }
+            Message::SetFanSlewRate(v) => {
+                self.config.settings.fan_slew_pct_per_sec = (v as f32).clamp(1.0, 20.0);
+            }
+            Message::ReloadConfig => match self.store.load() {
+                Ok(cfg) => {
+                    self.theme = id_to_theme(cfg.settings.theme);
+                    self.config = cfg;
+                    self.status_toast = Some("Reloaded config from disk".into());
+                }
+                Err(e) => self.status_toast = Some(e.to_string()),
+            },
             Message::FactoryReset => {
                 self.config = AetherConfig::default();
                 self.theme = id_to_theme(self.config.settings.theme);

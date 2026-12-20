@@ -164,11 +164,10 @@ mod win {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
+    #[cfg(not(windows))]
     #[test]
     fn non_windows_probe_fails_cleanly() {
-        #[cfg(not(windows))]
+        use super::*;
         assert!(matches!(
             IgclGpuBackend::probe_all(),
             Err(HalError::BackendUnavailable(_))
