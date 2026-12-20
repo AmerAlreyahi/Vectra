@@ -1,0 +1,84 @@
+# Spell check configuration (`typos`). Add only legitimate domain terms.
+
+[files]
+extend-exclude = [
+  "*.png", "*.jpg", "*.svg", "*.ttf", "*.otf", "*.woff2", "*.ico", "*.lock",
+  "LICENSES/",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
+  "docs/internal/ui-prototype/",
+]
+
+[default]
+extend-ignore-re = [
+  "\\\\u\\{[0-9a-fA-F]+\\}",
+  "U\\+[0-9A-Fa-f]{4,6}",
+  "`[0-9a-f]{7,40}(\\.\\.[0-9a-f]{7,40})?`",
+]
+
+[default.extend-words]
+NVAPI = "NVAPI"
+nvapi = "nvapi"
+ADLX = "ADLX"
+adlx = "adlx"
+IGCL = "IGCL"
+igcl = "igcl"
+NVML = "NVML"
+nvml = "nvml"
+ETW = "ETW"
+etw = "etw"
+DRS = "DRS"
+drs = "drs"
+FRTC = "FRTC"
+frtc = "frtc"
+PDH = "PDH"
+pdh = "pdh"
+OSD = "OSD"
+osd = "osd"
+TDR = "TDR"
+tdr = "tdr"
+VRAM = "VRAM"
+vram = "vram"
+HWMON = "HWMON"
+hwmon = "hwmon"
+MSIX = "MSIX"
+msix = "msix"
+WLR = "WLR"
+wlr = "wlr"
+rtrb = "rtrb"
+sysfs = "sysfs"
+procfs = "procfs"
+PawnIO = "PawnIO"
+pawnio = "pawnio"
+ioctl = "ioctl"
+ioctls = "ioctls"
+IOCTL = "IOCTL"
+IOCTLs = "IOCTLs"
+Lutris = "Lutris"
+lutris = "lutris"
+Serde = "Serde"
+serde = "serde"
+tokio = "tokio"
+wgpu = "wgpu"
+winit = "winit"
+WinGet = "WinGet"
+winget = "winget"
+cdylib = "cdylib"
+rlib = "rlib"
+SPSC = "SPSC"
+spsc = "spsc"
+khz = "khz"
+kHz = "kHz"
+uv = "uv"
+uV = "uV"
+mv = "mv"
+mV = "mV"
+mhz = "mhz"
+MHz = "MHz"
+WACK = "WACK"
+NSIS = "NSIS"
+RTSS = "RTSS"
+rtss = "rtss"
+DXVK = "DXVK"
+dxvk = "dxvk"
+AmerAlreyahi = "AmerAlreyahi"

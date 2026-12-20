@@ -1,0 +1,23 @@
+# Maintainer: AmerAlreyahi <ameralreahy@gmail.com>
+pkgname=aether-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Open-source GPU tuning, curve editor, telemetry, and game-only HUD overlay"
+arch=('x86_64')
+url="https://github.com/AmerAlreyahi/Aether"
+license=('MIT' 'Apache-2.0')
+depends=('libxkbcommon' 'wayland' 'libx11' 'vulkan-icd-loader' 'fontconfig')
+provides=('aether')
+conflicts=('aether')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/aether-${pkgver}-x86_64-unknown-linux-gnu.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  install -Dm755 "${srcdir}/aether-desktop" "${pkgdir}/usr/bin/aether-desktop"
+  install -Dm755 "${srcdir}/aether-cli" "${pkgdir}/usr/bin/aether-cli"
+  install -Dm644 "${srcdir}/aether.desktop" "${pkgdir}/usr/share/applications/aether.desktop"
+  install -Dm644 "${srcdir}/io.github.ameralreyahi.aether.metainfo.xml" "${pkgdir}/usr/share/metainfo/io.github.ameralreyahi.aether.metainfo.xml"
+  install -Dm644 "${srcdir}/aether-daemon.service" "${pkgdir}/usr/lib/systemd/user/aether-daemon.service"
+  install -Dm644 "${srcdir}/LICENSE-MIT" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-MIT"
+  install -Dm644 "${srcdir}/LICENSE-APACHE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-APACHE"
+}

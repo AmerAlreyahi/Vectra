@@ -1,0 +1,221 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to stamp for manual dry-run (X.Y.Z)
+        type: string
+        default: 0.1.0
+      build_msix:
+        description: Build optional Phase-2 Microsoft Store MSIX (ms_store feature)
+        type: boolean
+        default: false
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: build-windows-x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-windows
+      - name: Stamp version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then ver="${GITHUB_REF_NAME#v}"; else ver="$INPUT_VERSION"; fi
+          ver="${ver%-*}"
+          echo "VERSION=$ver" >> "$GITHUB_ENV"
+          sed -i "0,/^version = \".*\"/s//version = \"$ver\"/" Cargo.toml
+      - name: Build release binaries
+        run: cargo build --release -p aether-desktop -p aether-cli
+      - name: Package portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist, stage | Out-Null
+          Copy-Item target\release\aether-desktop.exe, target\release\aether-cli.exe, LICENSE-MIT, LICENSE-APACHE, THIRD_PARTY_NOTICES.md stage\
+          Compress-Archive -Path stage\* -DestinationPath "dist\Aether-$env:VERSION-x64-portable.zip" -Force
+      - name: Package Inno Setup (.exe)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:VERSION" packaging\windows\aether.iss
+      - name: Package WiX (.msi)
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix build packaging\windows\aether.wxs -arch x64 -o "dist\Aether-$env:VERSION-x64.msi"
+      - name: Compute SHA-256
+        shell: pwsh
+        run: |
+          Get-ChildItem dist\* | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          } | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: dist/*
+
+  linux:
+    name: build-linux-x64
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-linux
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev \
+            libvulkan-dev libfontconfig1-dev desktop-file-utils file
+      - name: Stamp version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then ver="${GITHUB_REF_NAME#v}"; else ver="$INPUT_VERSION"; fi
+          ver="${ver%-*}"
+          echo "VERSION=$ver" >> "$GITHUB_ENV"
+          sed -i "0,/^version = \".*\"/s//version = \"$ver\"/" Cargo.toml
+      - name: Build release binaries
+        run: cargo build --release -p aether-desktop -p aether-cli
+      - name: Install cargo-deb & cargo-generate-rpm
+        run: cargo install cargo-deb cargo-generate-rpm --locked
+      - name: Package .deb, .rpm, .tar.gz
+        run: |
+          mkdir -p dist stage
+          cargo deb -p aether-desktop --no-build -o "dist/aether_${VERSION}_amd64.deb" || true
+          cargo generate-rpm -p apps/aether-desktop -o dist/ || true
+          cp target/release/aether-desktop target/release/aether-cli \
+             packaging/linux/aether.desktop \
+             packaging/linux/io.github.ameralreyahi.aether.metainfo.xml \
+             packaging/linux/aether-daemon.service \
+             LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md stage/
+          tar -czf "dist/aether-${VERSION}-x86_64-unknown-linux-gnu.tar.gz" -C stage .
+          cp packaging/linux/PKGBUILD "dist/PKGBUILD"
+          sed -i "s/^pkgver=.*/pkgver=${VERSION}/" "dist/PKGBUILD"
+      - name: Package .AppImage
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications
+          cp target/release/aether-desktop target/release/aether-cli AppDir/usr/bin/
+          cp packaging/linux/aether.desktop AppDir/usr/share/applications/
+          cp packaging/linux/aether.desktop AppDir/
+          cat > AppDir/AppRun <<'EOF'
+          #!/bin/sh
+          HERE="$(dirname "$(readlink -f "$0")")"
+          exec "$HERE/usr/bin/aether-desktop" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "dist/aether-${VERSION}-x86_64.AppImage"
+      - name: Compute SHA-256
+        run: (cd dist && sha256sum * > SHA256SUMS-linux.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: dist/*
+
+  msix:
+    name: build-windows-msix (optional Phase 2)
+    if: inputs.build_msix == true || vars.ENABLE_MSIX == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-msix
+      - name: Build with ms_store feature (self-updater compiled out)
+        run: cargo build --release -p aether-desktop --features ms_store
+      - name: Stage MSIX layout
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path msix-stage, dist | Out-Null
+          Copy-Item target\release\aether-desktop.exe, packaging\windows\AppxManifest.xml msix-stage\
+          $makeappx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter makeappx.exe | Select-Object -Last 1 -ExpandProperty FullName
+          if ($makeappx) { & $makeappx pack /d msix-stage /p "dist\Aether-x64-msix.msix" /o }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-msix
+          path: dist/*
+
+  publish:
+    name: manifest-and-draft-release
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Assemble SHA256SUMS and latest.json manifest
+        run: |
+          mkdir -p release
+          cp artifacts/dist-windows/* artifacts/dist-linux/* release/
+          cat release/SHA256SUMS-windows.txt release/SHA256SUMS-linux.txt > release/SHA256SUMS.txt
+          ver="${GITHUB_REF_NAME#v}"
+          python3 - <<PY
+          import json, os, pathlib
+          rel = pathlib.Path("release")
+          sums = {}
+          for line in (rel / "SHA256SUMS.txt").read_text().splitlines():
+              parts = line.split()
+              if len(parts) == 2:
+                  sums[parts[1]] = parts[0]
+          manifest = {
+              "version": "${ver}",
+              "notes_url": f"https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }}",
+              "assets": {
+                  name: {
+                      "url": f"https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/{name}",
+                      "sha256": digest,
+                  }
+                  for name, digest in sorted(sums.items())
+                  if not name.startswith("SHA256SUMS")
+              },
+              "signature": "",
+          }
+          (rel / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: release/*
+      - name: Update WinGet manifest (when WINGET_TOKEN secret is set)
+        if: env.WINGET_TOKEN != '' && !contains(github.ref_name, '-')
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: AmerAlreyahi.Aether
+          installers-regex: 'Aether-Setup-.*-x64\.exe$'
+          token: ${{ secrets.WINGET_TOKEN }}

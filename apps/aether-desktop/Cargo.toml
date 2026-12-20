@@ -1,0 +1,50 @@
+[package]
+name = "aether-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+description = "Open-source GPU tuning, curve editor, telemetry, and game-only HUD overlay."
+
+[[bin]]
+name = "aether-desktop"
+path = "src/main.rs"
+
+[features]
+default = []
+ms_store = ["aether-engine/ms_store"]
+
+[dependencies]
+aether-core.workspace = true
+aether-engine.workspace = true
+aether-ui-kit.workspace = true
+iced.workspace = true
+
+[package.metadata.deb]
+maintainer = "AmerAlreyahi <ameralreahy@gmail.com>"
+copyright = "2026, AmerAlreyahi"
+license-file = ["../../LICENSE-MIT", "0"]
+depends = "$auto, libxkbcommon0, libwayland-client0, libx11-6, libvulkan1, libfontconfig1"
+section = "utils"
+priority = "optional"
+assets = [
+  ["../../target/release/aether-desktop", "usr/bin/", "755"],
+  ["../../target/release/aether-cli", "usr/bin/", "755"],
+  ["../../packaging/linux/aether.desktop", "usr/share/applications/", "644"],
+  ["../../packaging/linux/io.github.ameralreyahi.aether.metainfo.xml", "usr/share/metainfo/", "644"],
+  ["../../packaging/linux/aether-daemon.service", "usr/lib/systemd/user/", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+  { source = "../../target/release/aether-desktop", dest = "/usr/bin/aether-desktop", mode = "755" },
+  { source = "../../target/release/aether-cli", dest = "/usr/bin/aether-cli", mode = "755" },
+  { source = "../../packaging/linux/aether.desktop", dest = "/usr/share/applications/aether.desktop", mode = "644" },
+  { source = "../../packaging/linux/io.github.ameralreyahi.aether.metainfo.xml", dest = "/usr/share/metainfo/io.github.ameralreyahi.aether.metainfo.xml", mode = "644" },
+  { source = "../../packaging/linux/aether-daemon.service", dest = "/usr/lib/systemd/user/aether-daemon.service", mode = "644" },
+]
+
+[lints]
+workspace = true

@@ -1,0 +1,75 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/aether-core",
+  "crates/aether-hal-trait",
+  "crates/aether-hal-win-nvidia",
+  "crates/aether-hal-win-amd",
+  "crates/aether-hal-win-intel",
+  "crates/aether-hal-win-sensors",
+  "crates/aether-hal-linux",
+  "crates/aether-telemetry-etw",
+  "crates/aether-telemetry-linux-vk",
+  "crates/aether-engine",
+  "crates/aether-overlay-win",
+  "crates/aether-overlay-linux",
+  "crates/aether-ui-kit",
+  "apps/aether-cli",
+  "apps/aether-desktop",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.89"
+repository = "https://github.com/AmerAlreyahi/Aether"
+
+[workspace.dependencies]
+aether-core = { path = "crates/aether-core" }
+aether-hal-trait = { path = "crates/aether-hal-trait" }
+aether-hal-win-nvidia = { path = "crates/aether-hal-win-nvidia" }
+aether-hal-win-amd = { path = "crates/aether-hal-win-amd" }
+aether-hal-win-intel = { path = "crates/aether-hal-win-intel" }
+aether-hal-win-sensors = { path = "crates/aether-hal-win-sensors" }
+aether-hal-linux = { path = "crates/aether-hal-linux" }
+aether-telemetry-etw = { path = "crates/aether-telemetry-etw" }
+aether-telemetry-linux-vk = { path = "crates/aether-telemetry-linux-vk" }
+aether-engine = { path = "crates/aether-engine" }
+aether-overlay-win = { path = "crates/aether-overlay-win" }
+aether-overlay-linux = { path = "crates/aether-overlay-linux" }
+aether-ui-kit = { path = "crates/aether-ui-kit" }
+
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+toml = "0.8"
+crossbeam-channel = "0.5"
+arc-swap = "1.7"
+rtrb = "0.3"
+libloading = "0.8"
+clap = { version = "4.5", features = ["derive"] }
+sha2 = "0.10"
+ed25519-dalek = "2.1"
+iced = { version = "0.14", default-features = false, features = [
+  "wgpu",
+  "tiny-skia",
+  "x11",
+  "wayland",
+  "thread-pool",
+  "canvas",
+  "advanced",
+  "web-colors",
+] }
+
+[workspace.lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

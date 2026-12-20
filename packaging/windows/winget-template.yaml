@@ -1,0 +1,19 @@
+# WinGet manifest template (automated PR submitted by vedantmgoyal9/winget-releaser on release tags)
+PackageIdentifier: AmerAlreyahi.Aether
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: AmerAlreyahi
+PublisherUrl: https://github.com/AmerAlreyahi
+PackageName: Aether
+PackageUrl: https://github.com/AmerAlreyahi/Aether
+License: MIT OR Apache-2.0
+ShortDescription: Open-source GPU tuning, curve editor, telemetry, and game-only HUD overlay with zero DLL injection.
+InstallerType: inno
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/AmerAlreyahi/Aether/releases/download/v0.1.0/Aether-Setup-0.1.0-x64.exe
+    InstallerSha256: REPLACE_WITH_SHA256
+    InstallerSwitches:
+      Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+ManifestType: singleton
+ManifestVersion: 1.6.0

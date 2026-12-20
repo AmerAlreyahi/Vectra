@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aether
+Comment=Open-source GPU tuning, telemetry, and game-only HUD overlay
+Exec=aether-desktop
+Icon=aether
+Terminal=false
+Categories=Utility;System;HardwareSettings;
+StartupWMClass=aether-desktop
+Keywords=gpu;overclock;undervolt;overlay;telemetry;fps;

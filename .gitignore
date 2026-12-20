@@ -1,0 +1,34 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Knowledge graph (local, deterministic, never committed)
+graphify-out/
+
+# Internal scratchpads & session handover
+docs/internal/scratch/*
+!docs/internal/scratch/README.md
+docs/internal/NEXT_SESSION.md
+
+# Local machine notes & secrets
+AGENTS.local.md
+.env*
+
+# Release artifacts & debug symbols
+builds/
+dist/
+*.pdb
+
+# Signing keys & certificates
+*.pfx
+*.cer
+*.key
+*.pem
+
+# Runtime safety lock file
+pending_oc.lock
+
+# Logs & OS junk
+*.log
+.DS_Store
+Thumbs.db

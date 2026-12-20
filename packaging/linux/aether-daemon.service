@@ -1,0 +1,12 @@
+[Unit]
+Description=Aether GPU Telemetry and Fan Control Daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/aether-desktop --daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,2446 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether — GPU Control & Overlay</title>
+  <style>
+    /* ==================== 6 CURATED THEMES ==================== */
+    :root, html[data-theme="obsidian"] {
+      --bg-frame: #0D1015; --bg-canvas: #12161E; --bg-card: #171C26; --bg-card-subtle: #1B212D;
+      --bg-input: #10141C; --bg-hover: rgba(255,255,255,0.055); --bg-active-nav: rgba(255,255,255,0.08);
+      --bg-active-row: rgba(59,130,246,0.14); --border-canvas: rgba(255,255,255,0.065);
+      --border-card: rgba(255,255,255,0.075); --border-subtle: rgba(255,255,255,0.055);
+      --border-input: rgba(255,255,255,0.1); --text-primary: #F1F5F9; --text-secondary: #94A3B8;
+      --text-muted: #64748B; --accent: #3B82F6; --accent-solid: #2563EB; --accent-hover: #3B82F6;
+      --accent-soft: rgba(59,130,246,0.16); --accent-text: #60A5FA; --success-bg: rgba(34,197,94,0.14);
+      --success-text: #4ADE80; --success-dot: #22C55E; --danger-bg: rgba(239,68,68,0.13);
+      --danger-text: #F87171; --pill-bg: rgba(255,255,255,0.075); --shadow-card: 0 1px 3px rgba(0,0,0,0.22);
+    }
+    html[data-theme="ca-light"] {
+      --bg-frame: #F3F5F8; --bg-canvas: #FAFBFC; --bg-card: #FFFFFF; --bg-card-subtle: #F8FAFC;
+      --bg-input: #FFFFFF; --bg-hover: rgba(15,23,42,0.045); --bg-active-nav: #E8ECF2;
+      --bg-active-row: #EFF6FF; --border-canvas: #E2E7EE; --border-card: #E6EBF2;
+      --border-subtle: #EFF3F8; --border-input: #D8DFE9; --text-primary: #0F172A; --text-secondary: #475569;
+      --text-muted: #64748B; --accent: #2563EB; --accent-solid: #2563EB; --accent-hover: #1D4ED8;
+      --accent-soft: #DBEAFE; --accent-text: #1D4ED8; --success-bg: #DCFCE7;
+      --success-text: #15803D; --success-dot: #16A34A; --danger-bg: #FEE2E2;
+      --danger-text: #B91C1C; --pill-bg: #E6EBF2; --shadow-card: 0 1px 2px rgba(15,23,42,0.04);
+    }
+    html[data-theme="graphite"] {
+      --bg-frame: #111113; --bg-canvas: #161618; --bg-card: #1C1C1F; --bg-card-subtle: #222226;
+      --bg-input: #131315; --bg-hover: rgba(255,255,255,0.055); --bg-active-nav: rgba(255,255,255,0.08);
+      --bg-active-row: rgba(56,189,248,0.13); --border-canvas: rgba(255,255,255,0.07);
+      --border-card: rgba(255,255,255,0.08); --border-subtle: rgba(255,255,255,0.055);
+      --border-input: rgba(255,255,255,0.11); --text-primary: #FAFAFA; --text-secondary: #A1A1AA;
+      --text-muted: #71717A; --accent: #38BDF8; --accent-solid: #0284C7; --accent-hover: #0EA5E9;
+      --accent-soft: rgba(56,189,248,0.15); --accent-text: #38BDF8; --success-bg: rgba(34,197,94,0.14);
+      --success-text: #4ADE80; --success-dot: #22C55E; --danger-bg: rgba(239,68,68,0.14);
+      --danger-text: #F87171; --pill-bg: rgba(255,255,255,0.08); --shadow-card: 0 1px 3px rgba(0,0,0,0.28);
+    }
+    html[data-theme="nordic"] {
+      --bg-frame: #1A1F29; --bg-canvas: #202632; --bg-card: #262D3B; --bg-card-subtle: #2C3444;
+      --bg-input: #1B202B; --bg-hover: rgba(236,239,244,0.06); --bg-active-nav: rgba(136,192,208,0.12);
+      --bg-active-row: rgba(136,192,208,0.15); --border-canvas: rgba(236,239,244,0.08);
+      --border-card: rgba(236,239,244,0.085); --border-subtle: rgba(236,239,244,0.06);
+      --border-input: rgba(236,239,244,0.12); --text-primary: #ECEFF4; --text-secondary: #AAB4C5;
+      --text-muted: #7B879B; --accent: #88C0D0; --accent-solid: #5E81AC; --accent-hover: #81A1C1;
+      --accent-soft: rgba(136,192,208,0.16); --accent-text: #88C0D0; --success-bg: rgba(163,190,140,0.18);
+      --success-text: #A3BE8C; --success-dot: #A3BE8C; --danger-bg: rgba(191,97,106,0.2);
+      --danger-text: #E0828B; --pill-bg: rgba(236,239,244,0.09); --shadow-card: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    html[data-theme="emerald"] {
+      --bg-frame: #0B1110; --bg-canvas: #101715; --bg-card: #151F1C; --bg-card-subtle: #1A2623;
+      --bg-input: #0D1312; --bg-hover: rgba(255,255,255,0.055); --bg-active-nav: rgba(16,185,129,0.12);
+      --bg-active-row: rgba(16,185,129,0.14); --border-canvas: rgba(255,255,255,0.065);
+      --border-card: rgba(255,255,255,0.075); --border-subtle: rgba(255,255,255,0.05);
+      --border-input: rgba(255,255,255,0.1); --text-primary: #ECFDF5; --text-secondary: #94A8A1;
+      --text-muted: #627870; --accent: #10B981; --accent-solid: #059669; --accent-hover: #10B981;
+      --accent-soft: rgba(16,185,129,0.16); --accent-text: #34D399; --success-bg: rgba(16,185,129,0.16);
+      --success-text: #34D399; --success-dot: #10B981; --danger-bg: rgba(239,68,68,0.15);
+      --danger-text: #F87171; --pill-bg: rgba(255,255,255,0.075); --shadow-card: 0 1px 3px rgba(0,0,0,0.24);
+    }
+    html[data-theme="amber"] {
+      --bg-frame: #12100E; --bg-canvas: #181512; --bg-card: #201C18; --bg-card-subtle: #26211C;
+      --bg-input: #14110F; --bg-hover: rgba(255,255,255,0.055); --bg-active-nav: rgba(245,158,11,0.12);
+      --bg-active-row: rgba(245,158,11,0.14); --border-canvas: rgba(255,255,255,0.065);
+      --border-card: rgba(255,255,255,0.08); --border-subtle: rgba(255,255,255,0.055);
+      --border-input: rgba(255,255,255,0.11); --text-primary: #FAF6F0; --text-secondary: #B2A799;
+      --text-muted: #7C7265; --accent: #F59E0B; --accent-solid: #D97706; --accent-hover: #F59E0B;
+      --accent-soft: rgba(245,158,11,0.16); --accent-text: #FBBF24; --success-bg: rgba(34,197,94,0.14);
+      --success-text: #4ADE80; --success-dot: #22C55E; --danger-bg: rgba(239,68,68,0.15);
+      --danger-text: #F87171; --pill-bg: rgba(255,255,255,0.08); --shadow-card: 0 1px 3px rgba(0,0,0,0.25);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      background: var(--bg-frame); color: var(--text-primary); height: 100vh; overflow: hidden;
+      -webkit-font-smoothing: antialiased; font-size: 13.5px;
+    }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    /* Shell */
+    .app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; background: var(--bg-frame); }
+    .topbar { height: 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; flex-shrink: 0; gap: 16px; }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-icon { width: 28px; height: 28px; border-radius: 8px; background: var(--accent-solid); color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .brand-name { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; }
+    .ver-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--pill-bg); color: var(--text-secondary); }
+    .gpu-chip { font-size: 11.5px; font-weight: 500; padding: 3px 9px; border-radius: 999px; background: var(--bg-hover); color: var(--text-secondary); white-space: nowrap; }
+
+    .search-trigger {
+      display: flex; align-items: center; gap: 9px; width: 100%; max-width: 390px;
+      padding: 7px 13px; border-radius: 9px; font-size: 12.5px; cursor: pointer;
+      background: var(--bg-card); border: 1px solid var(--border-card); color: var(--text-muted);
+    }
+    .search-trigger:hover { border-color: var(--border-input); color: var(--text-secondary); }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .icon-btn { width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; color: var(--text-secondary); cursor: pointer; }
+    .icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+    .workspace { display: flex; flex: 1; min-height: 0; }
+    .sidebar { width: 212px; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 12px 14px; flex-shrink: 0; transition: width 0.16s ease; }
+    .sidebar.collapsed { width: 62px; padding: 6px 8px 14px; }
+    .sidebar.collapsed .nav-label, .sidebar.collapsed .nav-badge { display: none; }
+    .sidebar.collapsed .nav-item { justify-content: center; padding: 9px 0; }
+    .nav-group { display: flex; flex-direction: column; gap: 3px; }
+    .sidebar-footer { display: flex; flex-direction: column; gap: 3px; padding-top: 8px; }
+
+    .nav-item {
+      display: flex; align-items: center; gap: 10px; padding: 8.5px 12px; border-radius: 9px;
+      color: var(--text-secondary); font-size: 13.5px; font-weight: 500; cursor: pointer;
+      border: none; background: transparent; width: 100%; text-align: left; position: relative;
+    }
+    .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .nav-item.active { background: var(--bg-active-nav); color: var(--text-primary); font-weight: 600; }
+    .nav-item.active::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 999px; background: var(--accent); }
+    .nav-item.active svg { color: var(--accent-text); }
+    .nav-badge { margin-left: auto; }
+
+    .main-scroll {
+      flex: 1; overflow-y: auto; padding: 26px 34px 40px; background: var(--bg-canvas);
+      border-top-left-radius: 16px; border-top: 1px solid var(--border-canvas); border-left: 1px solid var(--border-canvas);
+    }
+    .main-container { max-width: 1140px; margin: 0 auto; }
+
+    .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 18px; gap: 16px; }
+    .page-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+    .page-sub { margin: 5px 0 0; font-size: 13.5px; color: var(--text-secondary); }
+    .driver-tag { font-size: 12px; padding: 5px 11px; border-radius: 999px; background: var(--bg-card); border: 1px solid var(--border-card); color: var(--text-secondary); }
+
+    /* Grids */
+    .grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+    .col-4 { grid-column: span 4; display: flex; flex-direction: column; }
+    .col-5 { grid-column: span 5; display: flex; flex-direction: column; }
+    .col-6 { grid-column: span 6; display: flex; flex-direction: column; }
+    .col-7 { grid-column: span 7; display: flex; flex-direction: column; }
+    .col-8 { grid-column: span 8; display: flex; flex-direction: column; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+    .stack { display: flex; flex-direction: column; gap: 16px; }
+    .stack-sm { display: flex; flex-direction: column; gap: 11px; }
+    .row { display: flex; align-items: center; gap: 9px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .row-wrap { flex-wrap: wrap; }
+    .flex-1 { flex: 1; }
+
+    @media (max-width: 1020px) {
+      .col-4, .col-5, .col-6, .col-7, .col-8 { grid-column: span 12; }
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    /* Cards */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 12px;
+      box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    .card-full { height: 100%; display: flex; flex-direction: column; }
+    .card-pad { padding: 18px 20px; }
+    .card-header { padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-card-subtle); border-radius: 12px 12px 0 0; }
+    .card-footer { margin-top: auto; padding: 13px 18px; border-top: 1px solid var(--border-subtle); background: var(--bg-card-subtle); border-radius: 0 0 12px 12px; }
+    .section-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+    .divider-top { padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+
+    /* KPI Strip */
+    .kpi-card { padding: 15px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+    .kpi-val { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+    .bar-track { height: 4px; border-radius: 999px; background: var(--pill-bg); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 0.25s ease; }
+
+    /* Profiles */
+    .profile-btn {
+      display: flex; align-items: center; justify-content: space-between; padding: 10px 12px;
+      border-radius: 9px; font-size: 13px; cursor: pointer; width: 100%; text-align: left;
+      background: transparent; border: 1px solid transparent; color: var(--text-secondary);
+    }
+    .profile-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .profile-btn.active { background: var(--bg-active-row); border-color: var(--accent); color: var(--text-primary); font-weight: 600; }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 6.5px 13px; border-radius: 8px; font-size: 12.5px; font-weight: 500; cursor: pointer;
+      border: 1px solid var(--border-input); background: var(--bg-card); color: var(--text-primary);
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn-primary { background: var(--accent-solid); border-color: var(--accent-solid); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-sm { padding: 4.5px 9px; font-size: 11.5px; border-radius: 7px; }
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--text-secondary); padding: 4px 6px; }
+    .btn-ghost:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+    .input, .select {
+      background: var(--bg-input); border: 1px solid var(--border-input); color: var(--text-primary);
+      border-radius: 8px; padding: 7px 10px; font-size: 12.5px; outline: none; width: 100%;
+    }
+    .input:focus, .select:focus { border-color: var(--accent); }
+    .input-sm { padding: 5px 8px; font-size: 12px; border-radius: 7px; }
+    .w-auto { width: auto; }
+    .w-70 { width: 68px; }
+    .w-120 { width: 120px; }
+
+    /* Switch */
+    .switch-wrap { display: inline-flex; align-items: center; gap: 8px; }
+    .switch-state { font-size: 12px; font-weight: 500; color: var(--text-secondary); min-width: 22px; }
+    .switch {
+      position: relative; width: 36px; height: 20px; border-radius: 999px;
+      background: var(--pill-bg); border: 1px solid var(--border-input); cursor: pointer; flex-shrink: 0;
+    }
+    .switch::after {
+      content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+      border-radius: 50%; background: #FFFFFF; transition: transform 0.15s;
+    }
+    .switch.on { background: var(--accent-solid); border-color: var(--accent-solid); }
+    .switch.on::after { transform: translateX(16px); }
+
+    /* Sliders */
+    input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 999px; background: var(--pill-bg); outline: none; cursor: pointer; }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%;
+      background: var(--accent); border: 2px solid var(--bg-card); box-shadow: 0 0 0 1.5px var(--accent); cursor: pointer;
+    }
+    input[type="range"]:disabled { opacity: 0.38; cursor: not-allowed; }
+
+    /* Tabs */
+    .underline-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border-subtle); margin-bottom: 16px; }
+    .u-tab {
+      padding: 8px 2px 10px; font-size: 13px; font-weight: 500; color: var(--text-secondary);
+      border: none; background: transparent; cursor: pointer; position: relative; display: inline-flex; align-items: center; gap: 7px;
+    }
+    .u-tab:hover { color: var(--text-primary); }
+    .u-tab.active { color: var(--text-primary); font-weight: 600; }
+    .u-tab.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+    .count-pill { font-size: 11px; font-weight: 600; padding: 1.5px 7px; border-radius: 999px; background: var(--pill-bg); color: var(--text-secondary); }
+
+    /* Card sub-tabs */
+    .card-tabs { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--border-subtle); background: var(--bg-card-subtle); }
+    .c-tab {
+      padding: 7px 11px; font-size: 12px; font-weight: 500; color: var(--text-secondary);
+      border: none; background: transparent; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    }
+    .c-tab:hover { color: var(--text-primary); }
+    .c-tab.active { color: var(--accent-text); font-weight: 600; border-bottom-color: var(--accent); }
+
+    /* Status pills */
+    .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4.5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500; border: none; }
+    .status-pill.green { background: var(--success-bg); color: var(--success-text); }
+    .status-pill.red { background: var(--danger-bg); color: var(--danger-text); }
+    .status-pill.neutral { background: var(--pill-bg); color: var(--text-secondary); }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    /* Segmented */
+    .segmented { display: inline-flex; background: var(--bg-input); border: 1px solid var(--border-card); border-radius: 8px; padding: 2px; gap: 2px; }
+    .seg-btn { padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 500; color: var(--text-secondary); border: none; background: transparent; cursor: pointer; }
+    .seg-btn.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+
+    /* Shortcut tip bar */
+    .tips-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+      padding: 10px 14px; border-radius: 9px; margin-top: 12px;
+      background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); font-size: 12px; color: var(--text-secondary);
+    }
+    .tip-kbd {
+      font-size: 10.5px; padding: 2px 6px; border-radius: 5px; margin-right: 4px;
+      background: var(--bg-input); border: 1px solid var(--border-input); color: var(--text-primary);
+    }
+
+    /* OSD Preview Scenes */
+    .osd-viewport {
+      position: relative; width: 100%; height: 235px; border-radius: 10px;
+      overflow: hidden; user-select: none; border: 1px solid var(--border-card);
+    }
+    .scene-dark {
+      background:
+        radial-gradient(ellipse 80% 60% at 75% 28%, rgba(56, 189, 248, 0.14) 0%, transparent 60%),
+        radial-gradient(ellipse 70% 55% at 22% 80%, rgba(59, 130, 246, 0.12) 0%, transparent 62%),
+        linear-gradient(180deg, #0E1525 0%, #090D16 62%, #06080E 100%);
+    }
+    .scene-bright {
+      background:
+        radial-gradient(circle at 78% 22%, rgba(255, 255, 255, 0.72) 0%, transparent 45%),
+        linear-gradient(180deg, #60A5FA 0%, #93C5FD 46%, #DBEAFE 76%, #CBD5E1 100%);
+    }
+    .osd-box { position: absolute; cursor: move; line-height: 1.45; white-space: nowrap; z-index: 3; }
+
+    /* Sensor rows */
+    .sensor-row {
+      padding: 8.5px 12px; display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; cursor: pointer; border-bottom: 1px solid var(--border-subtle);
+    }
+    .sensor-row:last-child { border-bottom: none; }
+    .sensor-row:hover { background: var(--bg-hover); }
+    .sensor-row.active { background: var(--bg-active-row); }
+
+    /* Categorized Hardware Sensor Tree */
+    .cat-group { border-bottom: 1px solid var(--border-subtle); }
+    .cat-group:last-child { border-bottom: none; }
+    .cat-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 14px; background: var(--bg-card-subtle); cursor: pointer;
+      transition: background .12s; user-select: none;
+    }
+    .cat-header:hover { background: var(--bg-hover); }
+    .cat-chevron {
+      width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center;
+      color: var(--text-muted); transition: transform .15s; flex-shrink: 0;
+    }
+    .cat-chevron.open { transform: rotate(90deg); }
+    .cat-items { display: block; }
+    .cat-items.collapsed { display: none; }
+    .sensor-tree-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 14px 8px 26px; border-top: 1px solid var(--border-subtle);
+      cursor: pointer; transition: background .12s; position: relative;
+    }
+    .sensor-tree-row:hover { background: var(--bg-hover); }
+    .sensor-tree-row.active { background: var(--bg-active-row); }
+    .sensor-tree-row.active::before {
+      content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px;
+      background: var(--accent); border-radius: 0 3px 3px 0;
+    }
+    .switch-sm { width: 30px; height: 17px; flex-shrink: 0; }
+    .switch-sm::after { width: 11px; height: 11px; top: 3px; left: 3px; }
+    .switch-sm.on::after { transform: translateX(13px); }
+    .filter-pill {
+      padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+      border: 1px solid var(--border-subtle); background: transparent; color: var(--text-secondary);
+      cursor: pointer; transition: all .12s; white-space: nowrap;
+    }
+    .filter-pill:hover { color: var(--text-primary); border-color: var(--border-strong); }
+    .filter-pill.active { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-border); font-weight: 600; }
+    .mini-tag {
+      font-size: 9.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+      padding: 1px 5px; border-radius: 4px; background: var(--bg-pill); color: var(--text-muted);
+    }
+    .mini-tag.acc { background: var(--accent-soft); color: var(--accent-text); }
+    .osd-row-card {
+      padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 8px;
+      background: var(--bg-card-subtle); display: flex; flex-direction: column; gap: 8px;
+    }
+    .osd-metric-chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px;
+      border-radius: 6px; font-size: 11px; background: var(--bg-card);
+      border: 1px solid var(--border-subtle); color: var(--text-primary);
+    }
+    .osd-metric-chip button {
+      border: none; background: transparent; color: var(--text-muted); cursor: pointer;
+      padding: 0 2px; font-size: 11px; line-height: 1;
+    }
+    .osd-metric-chip button:hover { color: var(--accent-text); }
+    .insp-section {
+      padding-top: 10px; border-top: 1px solid var(--border-subtle);
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .osd-click-item { cursor: pointer; border-radius: 3px; padding: 0 2px; transition: background .1s; }
+    .osd-click-item:hover { background: rgba(255,255,255,0.14); }
+    .eye-btn {
+      width: 24px; height: 24px; border-radius: 6px; border: none; background: transparent;
+      color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .eye-btn.on { color: var(--accent-text); background: var(--accent-soft); }
+
+    /* Programs */
+    .prog-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--border-subtle); }
+    .prog-row:last-child { border-bottom: none; }
+    .prog-row:hover { background: var(--bg-hover); }
+    .prog-icon-wrap { position: relative; width: 38px; height: 38px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 700; font-size: 13px; color: #fff; }
+    .prog-excl-badge { position: absolute; top: -4px; right: -4px; width: 16px; height: 16px; border-radius: 50%; background: #475569; color: #fff; border: 2px solid var(--bg-card); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+
+    /* Settings & Themes */
+    .settings-subnav { padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+    .settings-subnav-item { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--text-secondary); border: none; background: transparent; width: 100%; text-align: left; }
+    .settings-subnav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .settings-subnav-item.active { background: var(--bg-active-row); color: var(--text-primary); font-weight: 600; }
+    .subnav-icon { width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-card-subtle); color: var(--text-secondary); border: 1px solid var(--border-subtle); flex-shrink: 0; }
+    .settings-subnav-item.active .subnav-icon { background: var(--accent-solid); color: #FFFFFF; border-color: var(--accent-solid); }
+    .theme-card { padding: 12px; border-radius: 10px; border: 1.5px solid var(--border-card); background: var(--bg-card-subtle); cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 10px; }
+    .theme-card.active { border-color: var(--accent); background: var(--bg-active-row); }
+    .theme-swatch { height: 54px; border-radius: 7px; overflow: hidden; display: flex; border: 1px solid rgba(128,128,128,0.18); }
+
+    /* Misc */
+    .field-label { display: block; font-size: 11.5px; font-weight: 600; margin-bottom: 5px; color: var(--text-primary); }
+    .field-help { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; line-height: 1.4; }
+    .mon-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+    .text-sec { color: var(--text-secondary); }
+    .text-mut { color: var(--text-muted); }
+    .text-acc { color: var(--accent-text); }
+    .text-ok { color: var(--success-text); }
+    .fw-600 { font-weight: 600; }
+    .fs-12 { font-size: 12px; }
+    .hotkey-btn { font-size: 12px; padding: 5px 11px; border-radius: 7px; cursor: pointer; background: var(--bg-input); border: 1px solid var(--border-input); color: var(--text-primary); }
+    .hotkey-btn.recording { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; align-items: flex-start; justify-content: center; padding-top: 64px; z-index: 50; }
+    .modal-backdrop.open { display: flex; }
+    .toast {
+      position: fixed; bottom: 20px; right: 24px; background: var(--bg-card); border: 1px solid var(--border-card);
+      color: var(--text-primary); padding: 10px 15px; border-radius: 10px; font-size: 13px; font-weight: 500;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.35); display: flex; align-items: center; gap: 8px;
+      opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity 0.16s, transform 0.16s; z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-input); border-radius: 999px; }
+
+    /* Custom Styled Dropdown (.c-select) */
+    .c-select { position: relative; display: inline-block; width: 100%; }
+    .c-select.w-auto { width: auto; min-width: 112px; }
+    .c-select-btn {
+      width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6.5px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500;
+      background: var(--bg-input); border: 1px solid var(--border-input); color: var(--text-primary);
+      cursor: pointer; text-align: left; transition: border-color .14s, background .14s;
+    }
+    .c-select-btn:hover { border-color: var(--accent-border); background: var(--bg-hover); }
+    .c-select.open .c-select-btn { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .c-select-sm .c-select-btn { padding: 5px 9px; font-size: 12px; border-radius: 7px; }
+    .c-select-chev { color: var(--text-muted); transition: transform .15s; flex-shrink: 0; }
+    .c-select.open .c-select-chev { transform: rotate(180deg); color: var(--accent-text); }
+    .c-select-menu {
+      position: absolute; top: calc(100% + 5px); left: 0; min-width: 100%; width: max-content; max-width: 260px;
+      background: var(--bg-card); border: 1px solid var(--border-input); border-radius: 10px;
+      padding: 4px; box-shadow: 0 12px 32px rgba(0,0,0,0.42); z-index: 80; display: none;
+    }
+    .c-select-menu.align-right { left: auto; right: 0; }
+    .c-select.open .c-select-menu { display: flex; flex-direction: column; gap: 2px; }
+    .c-select-opt {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 6.5px 9px; border-radius: 7px; border: none; background: transparent;
+      color: var(--text-secondary); font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; width: 100%;
+    }
+    .c-select-opt:hover { background: var(--bg-hover); color: var(--text-primary); }
+    .c-select-opt.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+
+    /* Custom Rounded Color Swatch Pill */
+    .color-pill {
+      display: inline-flex; align-items: center; gap: 8px; padding: 4px 11px 4px 5px;
+      border-radius: 999px; background: var(--bg-input); border: 1px solid var(--border-input);
+      cursor: pointer; position: relative; transition: border-color .14s;
+    }
+    .color-pill:hover { border-color: var(--accent); }
+    .color-dot {
+      width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
+      border: 1.5px solid rgba(255,255,255,0.22); box-shadow: inset 0 1px 2px rgba(0,0,0,0.25);
+    }
+    .color-pill input[type="color"] {
+      position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer;
+    }
+
+    /* Drag & Drop OSD Rows */
+    .osd-row-card {
+      padding: 11px 12px; border: 1px solid var(--border-subtle); border-radius: 10px;
+      background: var(--bg-card-subtle); display: flex; flex-direction: column; gap: 9px;
+      transition: border-color .14s, transform .14s, opacity .14s, box-shadow .14s;
+    }
+    .osd-row-card[draggable="true"] { cursor: grab; }
+    .osd-row-card.dragging { opacity: 0.45; transform: scale(0.985); }
+    .osd-row-card.drag-over { border-color: var(--accent); box-shadow: 0 -2px 0 0 var(--accent); }
+    .drag-grip { color: var(--text-muted); display: inline-flex; align-items: center; cursor: grab; flex-shrink: 0; opacity: 0.7; }
+    .drag-grip:hover { opacity: 1; color: var(--text-primary); }
+    .osd-metric-chip {
+      display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px;
+      border-radius: 8px; font-size: 11.5px; font-weight: 500; background: var(--bg-card);
+      border: 1px solid var(--border-input); color: var(--text-primary); cursor: grab; user-select: none;
+      transition: border-color .12s, background .12s, opacity .12s;
+    }
+    .osd-metric-chip:hover { border-color: var(--accent-border); background: var(--bg-hover); }
+    .osd-metric-chip.dragging { opacity: 0.4; }
+    .osd-metric-chip.drag-over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+
+    /* OSD Theme Quick Pills in Preview */
+    .osd-theme-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+
+    /* Update Banner & Progress */
+    .update-banner {
+      padding: 16px 18px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent-soft) 0%, var(--bg-card) 75%);
+      border: 1px solid var(--accent-border); display: flex; flex-direction: column; gap: 12px;
+    }
+    .prog-track { width: 100%; height: 6px; border-radius: 999px; background: var(--bg-input); overflow: hidden; }
+    .prog-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width .22s ease; }
+    .textarea {
+      background: var(--bg-input); border: 1px solid var(--border-input); color: var(--text-primary);
+      border-radius: 8px; padding: 8px 10px; font-size: 12.5px; outline: none; width: 100%;
+      font-family: inherit; resize: vertical; min-height: 82px;
+    }
+    .textarea:focus { border-color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-icon">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+        </div>
+        <span class="brand-name">Aether</span>
+        <span class="mono ver-pill">v0.1.0</span>
+        <span class="mono gpu-chip">GeForce RTX 3090</span>
+      </div>
+
+      <button id="openSearchBtn" class="search-trigger">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Search sensors, programs, settings...</span>
+      </button>
+
+      <div class="topbar-right">
+        <button id="osdGlobalPill" class="status-pill green" style="cursor:pointer;">
+          <span class="dot" style="background: var(--success-dot);"></span>
+          <span>OSD active</span>
+        </button>
+        <button id="quickThemeBtn" class="icon-btn" title="Themes & Appearance">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        <button id="reportIssueTopBtn" class="icon-btn" title="Report an issue">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2l1.88 1.88"/><path d="M14.12 3.88L16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- SIDEBAR -->
+      <aside id="sidebar" class="sidebar">
+        <nav class="nav-group">
+          <button class="nav-item" data-view="tune">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            <span class="nav-label">Tune</span>
+          </button>
+          <button class="nav-item" data-view="curves">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span class="nav-label">Curves</span>
+          </button>
+          <button class="nav-item active" data-view="osd">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            <span class="nav-label">OSD & Sensors</span>
+            <span id="sidebarOsdCount" class="nav-badge count-pill">7</span>
+          </button>
+          <button class="nav-item" data-view="programs">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span class="nav-label">Programs</span>
+            <span id="sidebarExclCount" class="nav-badge count-pill">5</span>
+          </button>
+          <button class="nav-item" data-view="settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span class="nav-label">Settings</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button id="sidebarReportBtn" class="nav-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2l1.88 1.88"/><path d="M14.12 3.88L16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6 13H2"/><path d="M22 13h-4"/></svg>
+            <span class="nav-label">Report issue</span>
+          </button>
+          <button id="collapseSidebarBtn" class="nav-item">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            <span class="nav-label">Collapse</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- MAIN CANVAS -->
+      <main class="main-scroll">
+        <div class="main-container">
+
+          <!-- ==================== 1. TUNE ==================== -->
+          <section id="view-tune" class="view-section">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">Tune</h1>
+                <p class="page-sub">Live GPU telemetry, tuning profiles, clocks, limits, and fan control.</p>
+              </div>
+              <span class="mono driver-tag">Driver 621.47</span>
+            </div>
+
+            <div class="grid-4" style="margin-bottom: 18px;">
+              <div class="card kpi-card">
+                <div class="row-between"><span class="section-kicker">Core Clock</span><span class="mono fs-12 text-mut">MHz</span></div>
+                <div class="mono kpi-val" id="liveCore">1749</div>
+                <div class="bar-track"><div class="bar-fill" style="width:74%;"></div></div>
+              </div>
+              <div class="card kpi-card">
+                <div class="row-between"><span class="section-kicker">Memory Clock</span><span class="mono fs-12 text-mut">MHz</span></div>
+                <div class="mono kpi-val" id="liveMem">9685</div>
+                <div class="bar-track"><div class="bar-fill" style="width:84%;"></div></div>
+              </div>
+              <div class="card kpi-card">
+                <div class="row-between"><span class="section-kicker">Core Voltage</span><span class="mono fs-12 text-mut">mV</span></div>
+                <div class="mono kpi-val" id="liveVolt">875</div>
+                <div class="bar-track"><div class="bar-fill" style="width:65%;"></div></div>
+              </div>
+              <div class="card kpi-card">
+                <div class="row-between"><span class="section-kicker">Temp · Power</span><span class="mono fs-12 text-mut" id="livePowerFan">232 W · 49%</span></div>
+                <div class="mono kpi-val text-ok" id="liveTemp">61 °C</div>
+                <div class="bar-track"><div class="bar-fill" style="width:61%; background: var(--success-dot);"></div></div>
+              </div>
+            </div>
+
+            <div class="grid-12">
+              <div class="col-4">
+                <div class="card card-full">
+                  <div class="card-pad flex-1 stack-sm">
+                    <div class="row-between">
+                      <span class="section-kicker">User Profiles</span>
+                      <button id="lockProfilesBtn" class="btn btn-sm">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+                        <span id="lockProfilesLabel">Unlocked</span>
+                      </button>
+                    </div>
+                    <div id="profileList" class="stack-sm" style="gap: 6px; margin-top: 4px;"></div>
+                  </div>
+                  <div class="card-footer row-between">
+                    <div>
+                      <div class="fs-12 fw-600">2D / 3D Auto-switch</div>
+                      <div class="fs-12 text-mut">Slot 1 desktop · Slot 3 gaming</div>
+                    </div>
+                    <button class="btn btn-sm" onclick="switchView('settings'); renderSettingsTab('autoprofiles');">Edit</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-8">
+                <div class="card card-full">
+                  <div class="card-pad stack flex-1">
+                    <div>
+                      <div class="row-between" style="margin-bottom: 14px;">
+                        <span class="section-kicker">Clocks & Voltage</span>
+                        <button id="goCurveBtn" class="btn btn-sm">Curve Editor →</button>
+                      </div>
+                      <div class="grid-2">
+                        <div>
+                          <div class="mon-label"><span class="fw-600">Core Clock Offset</span><span class="mono fw-600 text-acc" id="valCore">-200 MHz</span></div>
+                          <input type="range" id="sliderCore" min="-500" max="300" step="5" value="-200" />
+                        </div>
+                        <div>
+                          <div class="mon-label"><span class="fw-600">Memory Clock Offset</span><span class="mono fw-600 text-acc" id="valMem">-65 MHz</span></div>
+                          <input type="range" id="sliderMem" min="-500" max="1500" step="5" value="-65" />
+                        </div>
+                      </div>
+                      <div style="margin-top: 14px;">
+                        <div class="mon-label"><span class="fw-600">Core Voltage Offset</span><span class="mono fs-12 text-mut" id="valVolt">Locked (unlock in Settings › GPU & Safety)</span></div>
+                        <input type="range" id="sliderVolt" min="0" max="100" step="1" value="0" disabled />
+                      </div>
+                    </div>
+
+                    <div class="divider-top">
+                      <div class="row-between row-wrap" style="margin-bottom: 14px;">
+                        <span class="section-kicker">Power & Thermal Limits</span>
+                        <div class="row">
+                          <label class="row fs-12 text-sec" style="cursor:pointer; gap:6px;"><input type="checkbox" id="linkLimitsChk" checked />Link limits</label>
+                          <div class="segmented">
+                            <button class="seg-btn active" id="prioPowerBtn">Prioritize Power</button>
+                            <button class="seg-btn" id="prioTempBtn">Temp</button>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="grid-2">
+                        <div>
+                          <div class="mon-label"><span class="fw-600">Power Limit</span><span class="mono fw-600" id="valPower">65%</span></div>
+                          <input type="range" id="sliderPower" min="40" max="115" step="1" value="65" />
+                        </div>
+                        <div>
+                          <div class="mon-label"><span class="fw-600">Temp Limit</span><span class="mono fw-600" id="valTemp">75 °C</span></div>
+                          <input type="range" id="sliderTemp" min="65" max="91" step="1" value="75" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="divider-top">
+                      <div class="row-between row-wrap" style="margin-bottom: 14px;">
+                        <span class="section-kicker">Fan & Framerate Limit</span>
+                        <div class="segmented">
+                          <button class="seg-btn" data-fanmode="auto">Auto</button>
+                          <button class="seg-btn active" data-fanmode="curve">Curve</button>
+                          <button class="seg-btn" data-fanmode="manual">Manual</button>
+                        </div>
+                      </div>
+                      <div class="grid-2">
+                        <div>
+                          <div class="mon-label"><span class="fw-600">Fan Speed</span><span class="mono fw-600" id="valFan">49% (Curve)</span></div>
+                          <input type="range" id="sliderFan" min="0" max="100" step="1" value="49" disabled />
+                        </div>
+                        <div>
+                          <div class="mon-label"><span class="fw-600">Global FPS Limit</span><span class="mono fw-600 text-ok" id="valFps">141 FPS</span></div>
+                          <input type="range" id="sliderFps" min="0" max="360" step="1" value="141" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="card-footer row-between row-wrap">
+                    <div class="row">
+                      <button id="startupApplySwitch" class="switch on"></button>
+                      <span class="fs-12 text-sec">Apply active profile at startup</span>
+                    </div>
+                    <div class="row">
+                      <button id="resetTuneBtn" class="btn">Reset</button>
+                      <button id="saveSlotBtn" class="btn">Save Slot 3</button>
+                      <button id="applyTuneBtn" class="btn btn-primary">Apply</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== 2. CURVES (with Interactive Shortcuts & Tips Bar) ==================== -->
+          <section id="view-curves" class="view-section">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">Curves</h1>
+                <p class="page-sub">Draw curves with Undervolt Assist, Freehand Brush, or Node Drag.</p>
+              </div>
+              <div class="segmented">
+                <button class="seg-btn active" data-drawmode="assist">Undervolt Assist</button>
+                <button class="seg-btn" data-drawmode="freehand">Freehand Draw</button>
+                <button class="seg-btn" data-drawmode="nodes">Node Drag</button>
+              </div>
+            </div>
+
+            <div class="underline-tabs">
+              <button class="u-tab active" data-curvetab="vf">Voltage / Frequency</button>
+              <button class="u-tab" data-curvetab="fan">Fan Speed Curve</button>
+            </div>
+
+            <div class="card card-pad">
+              <div class="row-between row-wrap" style="margin-bottom: 14px;">
+                <div class="row row-wrap" id="vfTools">
+                  <button id="presetRecommendedBtn" class="btn btn-primary btn-sm">★ Recommended Undervolt (875mV @ 1815MHz)</button>
+                  <button id="presetEfficiencyBtn" class="btn btn-sm">Sweet Spot (900mV @ 1905MHz)</button>
+                  <button id="shiftDownBtn" class="btn btn-sm">-25 MHz</button>
+                  <button id="shiftUpBtn" class="btn btn-sm">+25 MHz</button>
+                  <button id="resetCurveBtn" class="btn btn-sm">Stock</button>
+                </div>
+                <div class="row row-wrap hidden" id="fanTools">
+                  <button id="fanSilentBtn" class="btn btn-sm">Quiet Preset</button>
+                  <button id="fanBalancedBtn" class="btn btn-primary btn-sm">★ Recommended Balanced</button>
+                  <button id="fanPerfBtn" class="btn btn-sm">Aggressive</button>
+                </div>
+                <span class="mono fs-12 text-sec" id="curveReadout">Drag the green target anywhere on the graph</span>
+              </div>
+
+              <div style="background: var(--bg-input); border: 1px solid var(--border-card); border-radius: 10px; overflow: hidden;">
+                <canvas id="curveCanvas" height="350" style="width:100%; display:block; cursor:crosshair;"></canvas>
+              </div>
+
+              <!-- Interactive Shortcut & Usage Tips Bar -->
+              <div class="tips-bar">
+                <span><kbd class="tip-kbd mono">Drag</kbd>Move point / target</span>
+                <span><kbd class="tip-kbd mono">Shift + Drag</kbd>Shift entire curve</span>
+                <span><kbd class="tip-kbd mono">Ctrl + Drag</kbd>Lock voltage & adjust clock only</span>
+                <span><kbd class="tip-kbd mono">Scroll</kbd>Fine ±5 MHz nudge</span>
+                <span><kbd class="tip-kbd mono">Double-click</kbd>Flatten ceiling from point</span>
+                <button class="btn btn-primary btn-sm" style="margin-left:auto;" onclick="showToast('Curve applied to GeForce RTX 3090')">Apply Curve</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== 3. MATURE OSD & SENSORS STUDIO ==================== -->
+          <section id="view-osd" class="view-section active">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">OSD & Sensors</h1>
+                <p class="page-sub">Toggle hardware sensors by device, drag to arrange overlay rows, and style your live in-game HUD.</p>
+              </div>
+              <div class="row" style="gap:10px;">
+                <span class="fs-12 text-mut">Poll rate:</span>
+                <div id="pollRateSelectWrap" style="width:106px;"></div>
+                <button id="openAddSensorsBtn" class="btn btn-primary">+ Add sensors</button>
+              </div>
+            </div>
+
+            <!-- TOP FULL-WIDTH LIVE GAME PREVIEW CARD -->
+            <div class="card card-pad" style="margin-bottom: 18px;">
+              <div class="row-between row-wrap" style="margin-bottom: 12px; gap:10px;">
+                <div class="row row-wrap" style="gap:10px;">
+                  <span class="section-kicker">Live Preview</span>
+                  <div class="segmented">
+                    <button class="seg-btn active" data-osdlayout="vertical">Compact</button>
+                    <button class="seg-btn" data-osdlayout="horizontal">Top Bar</button>
+                    <button class="seg-btn" data-osdlayout="benchmark">Bench + Graph</button>
+                    <button class="seg-btn" data-osdlayout="minimal">FPS Only</button>
+                  </div>
+                </div>
+                <div class="row row-wrap" style="gap:10px;">
+                  <div id="osdPosSelectWrap" style="width:142px;"></div>
+                  <div class="segmented">
+                    <button class="seg-btn active" data-scene="scene-dark">Dark Scene</button>
+                    <button class="seg-btn" data-scene="scene-bright">Bright Scene</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="osdViewport" class="osd-viewport scene-dark">
+                <div id="osdPreviewBox" class="osd-box mono"></div>
+              </div>
+
+              <div class="row-between row-wrap" style="margin-top: 10px; gap:10px;">
+                <div class="row row-wrap" style="gap:6px;" id="quickOsdThemeBar">
+                  <span class="fs-12 text-mut" style="margin-right:2px;">OSD Theme:</span>
+                </div>
+                <div class="row" style="gap:12px;">
+                  <span class="mono fs-12 text-mut" id="osdCoordTag">26, 24 px</span>
+                  <span class="fs-12 text-mut"><strong style="color:var(--text-primary);" id="activeSensorCount">7</strong> active</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- BOTTOM 2-COLUMN HARMONIC STUDIO (7 + 5 EQUAL HEIGHT) -->
+            <div class="grid-12">
+              <!-- LEFT: CATEGORIZED HARDWARE SENSORS TREE -->
+              <div class="col-7">
+                <div class="card card-full" style="overflow:hidden;">
+                  <div class="card-header row-between">
+                    <span class="section-kicker">Hardware Sensors by Device</span>
+                    <div class="row" style="gap:6px;">
+                      <button id="expandAllCatsBtn" class="btn btn-sm">Expand all</button>
+                      <button id="collapseAllCatsBtn" class="btn btn-sm">Collapse all</button>
+                    </div>
+                  </div>
+                  <div style="padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
+                    <input id="sensorTreeSearch" type="text" class="input input-sm" placeholder="Filter sensors (e.g. GPU 0, Hotspot, VRAM, CPU, FPS)..." />
+                    <div class="row row-wrap" style="gap:6px;" id="sensorFilterPills">
+                      <button class="filter-pill active" data-catfilter="all">All</button>
+                      <button class="filter-pill" data-catfilter="active">Active in OSD</button>
+                      <button class="filter-pill" data-catfilter="gpu0">GPU 0</button>
+                      <button class="filter-pill" data-catfilter="vram">VRAM</button>
+                      <button class="filter-pill" data-catfilter="cpu">CPU</button>
+                      <button class="filter-pill" data-catfilter="perf">FPS / Frame</button>
+                      <button class="filter-pill" data-catfilter="sys">System</button>
+                    </div>
+                  </div>
+                  <div id="sensorTreeContainer" class="flex-1" style="height: 410px; overflow-y: auto;"></div>
+                </div>
+              </div>
+
+              <!-- RIGHT: CONTEXT-SMART STUDIO INSPECTOR -->
+              <div class="col-5">
+                <div class="card card-full" style="overflow:hidden;">
+                  <div class="card-tabs">
+                    <button class="c-tab active" data-insptab="sensor">Sensor</button>
+                    <button class="c-tab" data-insptab="rows">OSD Rows</button>
+                    <button class="c-tab" data-insptab="style">Overlay Style</button>
+                  </div>
+                  <div id="studioInspectorBody" class="card-pad stack-sm flex-1" style="height: 454px; overflow-y: auto;"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== 4. PROGRAMS ==================== -->
+          <section id="view-programs" class="view-section">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title" id="programsCountTitle">9/9 Programs</h1>
+                <p class="page-sub">Detected games and hardware-accelerated GPU apps. Exclude any app so the overlay never attaches to it.</p>
+              </div>
+              <div class="row">
+                <button id="autoExcludeBtn" class="btn">Auto-exclude non-games</button>
+                <button id="addProgramBtn" class="btn btn-primary">+ Add executable</button>
+              </div>
+            </div>
+
+            <div class="underline-tabs">
+              <button class="u-tab active" data-progfilter="all">All GPU apps <span class="count-pill" id="cntAll">9</span></button>
+              <button class="u-tab" data-progfilter="allowed">OSD active <span class="count-pill" id="cntAllowed">4</span></button>
+              <button class="u-tab" data-progfilter="excluded">Excluded <span class="count-pill" id="cntExcluded">5</span></button>
+            </div>
+
+            <div class="row row-wrap" style="margin-bottom: 16px;">
+              <input type="text" id="progSearchInput" placeholder="Filter by app name or executable..." class="input" style="flex:1; min-width:220px;" />
+              <div id="progTypeFilterWrap" style="width:210px;"></div>
+            </div>
+
+            <div class="card" style="overflow:hidden;" id="programsListContainer"></div>
+          </section>
+
+          <!-- ==================== 5. SETTINGS ==================== -->
+          <section id="view-settings" class="view-section">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">
+                  <span class="text-mut" style="font-weight:600;">Settings</span>
+                  <span class="text-mut" style="margin: 0 8px; font-weight:400;">›</span>
+                  <span id="settingsBreadcrumb">General</span>
+                </h1>
+                <p class="page-sub" id="settingsSubtitle">Startup behavior, tray preferences, and telemetry units.</p>
+              </div>
+            </div>
+
+            <div class="grid-12">
+              <div class="col-4">
+                <div class="card settings-subnav card-full">
+                  <div>
+                    <div class="section-kicker" style="padding: 0 10px 6px;">System</div>
+                    <button class="settings-subnav-item active" data-stab="general"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/></svg></span>General</span><span class="dot" style="background: var(--success-dot);"></span></button>
+                    <button class="settings-subnav-item" data-stab="autoprofiles"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 21H3v-5"/></svg></span>Auto-profiles (2D / 3D)</span><span class="count-pill">2</span></button>
+                  </div>
+                  <div>
+                    <div class="section-kicker" style="padding: 0 10px 6px;">Hardware</div>
+                    <button class="settings-subnav-item" data-stab="safety"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>GPU & Safety</span><span class="dot" style="background: var(--success-dot);"></span></button>
+                    <button class="settings-subnav-item" data-stab="fan"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/></svg></span>Fan Control</span></button>
+                  </div>
+                  <div>
+                    <div class="section-kicker" style="padding: 0 10px 6px;">Overlay & Capture</div>
+                    <button class="settings-subnav-item" data-stab="capture"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>Benchmark & Capture</span></button>
+                    <button class="settings-subnav-item" data-stab="hotkeys"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/></svg></span>Hotkeys</span><span class="count-pill">4</span></button>
+                  </div>
+                  <div>
+                    <div class="section-kicker" style="padding: 0 10px 6px;">Console</div>
+                    <button class="settings-subnav-item" data-stab="appearance"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/></svg></span>Themes & Appearance</span><span class="count-pill">6</span></button>
+                    <button class="settings-subnav-item" data-stab="updates"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg></span>Updates</span><span class="dot" style="background: var(--accent);"></span></button>
+                    <button class="settings-subnav-item" data-stab="backup"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>Backup and transfer</span></button>
+                  </div>
+                  <div>
+                    <div class="section-kicker" style="padding: 0 10px 6px;">Application</div>
+                    <button class="settings-subnav-item" data-stab="about"><span class="row"><span class="subnav-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>About Aether</span></button>
+                  </div>
+                </div>
+              </div>
+              <div class="col-8 stack" id="settingsContent"></div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- EXTENDED HARDWARE SENSOR LIBRARY MODAL -->
+  <div id="sensorLibraryModal" class="modal-backdrop">
+    <div class="card" style="width:100%; max-width:600px; overflow:hidden;">
+      <div class="row-between" style="padding: 14px 18px; border-bottom: 1px solid var(--border-subtle);">
+        <div>
+          <div class="fw-600" style="font-size:15px;">Hardware Sensor Library</div>
+          <div class="fs-12 text-mut">Add deeper NVAPI, PresentMon ETW, PawnIO, and NVMe/OS telemetry into your device tree.</div>
+        </div>
+        <button id="closeSensorLibraryBtn" class="btn btn-sm">Done</button>
+      </div>
+      <div class="row" style="padding: 12px 18px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-card-subtle);">
+        <input id="sensorLibrarySearch" type="text" placeholder="Search e.g. PCIe, NVENC, Reflex Latency, VRM, NVMe SSD, Ping..." class="input input-sm" />
+      </div>
+      <div id="sensorLibraryList" style="max-height: 380px; overflow-y: auto; padding: 6px 14px;"></div>
+    </div>
+  </div>
+
+  <!-- REPORT ISSUE MODAL -->
+  <div id="reportIssueModal" class="modal-backdrop">
+    <div class="card" style="width:100%; max-width:520px; overflow:hidden;">
+      <div class="row-between" style="padding: 14px 18px; border-bottom: 1px solid var(--border-subtle);">
+        <div>
+          <div class="fw-600" style="font-size:15px;">Report an Issue</div>
+          <div class="fs-12 text-mut">Send a bug report, GPU detection issue, or feature request to GitHub.</div>
+        </div>
+        <button id="closeReportModalBtn" class="btn btn-sm">Close</button>
+      </div>
+      <div class="card-pad stack-sm">
+        <div>
+          <label class="field-label">Issue Type</label>
+          <div class="segmented" style="width:100%; justify-content:space-between;">
+            <button class="seg-btn active" data-issuetype="bug" style="flex:1;">Bug Report</button>
+            <button class="seg-btn" data-issuetype="sensor" style="flex:1;">GPU / Sensor</button>
+            <button class="seg-btn" data-issuetype="feature" style="flex:1;">Feature Request</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label">Summary</label>
+          <input id="issueTitleInput" type="text" class="input" placeholder="e.g. OSD not attaching to Vulkan game on Windows 11 24H2" />
+        </div>
+        <div>
+          <label class="field-label">Details & Steps to Reproduce</label>
+          <textarea id="issueDescInput" class="textarea" placeholder="Describe what happened and what you expected..."></textarea>
+        </div>
+        <div class="osd-row-card">
+          <div class="row-between">
+            <div>
+              <div class="fw-600 fs-12">Attach anonymized hardware diagnostics</div>
+              <div class="mono" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Aether v0.1.0 · RTX 3090 (Driver 621.47) · Windows 11 · NVAPI + PresentMon</div>
+            </div>
+            <button id="issueDiagSwitch" class="switch switch-sm on" onclick="this.classList.toggle('on')"></button>
+          </div>
+        </div>
+        <div class="row-between" style="padding-top:4px;">
+          <button id="copyDiagBtn" class="btn">Copy diagnostics</button>
+          <button id="submitIssueBtn" class="btn btn-primary">Open on GitHub →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QUICK SEARCH MODAL -->
+  <div id="searchModal" class="modal-backdrop">
+    <div class="card" style="width:100%; max-width:500px; overflow:hidden;">
+      <div class="row" style="padding: 12px 14px; border-bottom: 1px solid var(--border-subtle);">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--text-muted);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="quickSearchInput" type="text" placeholder="Jump to a section, sensor, or setting..." style="width:100%; background:transparent; border:none; outline:none; color:var(--text-primary); font-size:13.5px;" />
+        <button id="closeSearchBtn" class="btn btn-sm">Close</button>
+      </div>
+      <div id="quickSearchResults" style="max-height:280px; overflow-y:auto; padding:8px; display:flex; flex-direction:column; gap:2px;"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"><span class="dot" style="background: var(--success-dot);"></span><span id="toastText">Saved</span></div>
+
+  <script>
+    const THEMES = [
+      { id: 'obsidian', name: 'Obsidian Dark', desc: 'Deep matte slate + Cobalt Blue', frame: '#0D1015', canvas: '#12161E', card: '#171C26', accent: '#3B82F6' },
+      { id: 'ca-light', name: 'CA Light', desc: 'Crisp studio light + Royal Blue', frame: '#F3F5F8', canvas: '#FAFBFC', card: '#FFFFFF', accent: '#2563EB' },
+      { id: 'graphite', name: 'Graphite Neutral', desc: 'Pure carbon zinc + Sky Cyan', frame: '#111113', canvas: '#161618', card: '#1C1C1F', accent: '#38BDF8' },
+      { id: 'nordic', name: 'Nordic Slate', desc: 'Arctic blue-gray + Frost Blue', frame: '#1A1F29', canvas: '#202632', card: '#262D3B', accent: '#88C0D0' },
+      { id: 'emerald', name: 'Midnight Emerald', desc: 'Deep forest charcoal + Emerald', frame: '#0B1110', canvas: '#101715', card: '#151F1C', accent: '#10B981' },
+      { id: 'amber', name: 'Amber Studio', desc: 'Warm dark graphite + Pro Amber', frame: '#12100E', canvas: '#181512', card: '#201C18', accent: '#F59E0B' }
+    ];
+
+    const OSD_PALETTES = {
+      aether: { name: 'Aether', group: '#60A5FA', val: '#F8FAFC', fps: '#4ADE80', bg: '#0A0D14', dot: '#3B82F6' },
+      rtss: { name: 'Classic RTSS', group: '#FF9F43', val: '#FDE047', fps: '#38BDF8', bg: '#09090B', dot: '#FF9F43' },
+      mono: { name: 'Monochrome', group: '#94A3B8', val: '#FFFFFF', fps: '#FFFFFF', bg: '#09090B', dot: '#E2E8F0' },
+      tactical: { name: 'Tactical', group: '#34D399', val: '#ECFDF5', fps: '#4ADE80', bg: '#050C0A', dot: '#10B981' },
+      amber: { name: 'Amber Pro', group: '#FBBF24', val: '#FEF3C7', fps: '#FB923C', bg: '#120F0A', dot: '#F59E0B' }
+    };
+
+    const EXTRA_SENSORS_LIBRARY = [
+      { id: 'gpu_pcie_bw', catId: 'gpu0', name: 'PCIe Bus Usage', shortLabel: 'PCIe', source: 'NVAPI', unit: '%', val: 12, decimals: 0, showUnit: true, min: 0, max: 100, warn: '', crit: '', graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#38BDF8' },
+      { id: 'gpu_nvenc', catId: 'gpu0', name: 'Video Engine (NVENC)', shortLabel: 'ENC', source: 'NVAPI', unit: '%', val: 8, decimals: 0, showUnit: true, min: 0, max: 100, warn: '', crit: '', graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#818CF8' },
+      { id: 'gpu_fb_usage', catId: 'gpu0', name: 'Framebuffer Usage', shortLabel: 'FB', source: 'NVAPI', unit: '%', val: 46, decimals: 0, showUnit: true, min: 0, max: 100, warn: '', crit: '', graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#60A5FA' },
+      { id: 'gpu_rail_pwr', catId: 'gpu0', name: 'GPU Chip Power Draw', shortLabel: 'Chip', source: 'NVAPI', unit: 'W', val: 184, decimals: 0, showUnit: true, min: 0, max: 350, warn: '', crit: '', graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#F59E0B' },
+      { id: 'gpu_lim_reason', catId: 'gpu0', name: 'Performance Limit Flag', shortLabel: 'Lim', source: 'NVAPI', unit: '', val: 'PWR', decimals: 0, showUnit: false, min: 0, max: 1, warn: '', crit: '', graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#F97316' },
+      { id: 'vram_proc', catId: 'vram', name: 'VRAM Usage (Process)', shortLabel: 'Proc', source: 'NVAPI', unit: 'MB', val: 7180, decimals: 0, showUnit: true, min: 0, max: 24576, warn: '', crit: '', graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#C084FC' },
+      { id: 'cpu_vrm', catId: 'cpu', name: 'Motherboard VRM Temp', shortLabel: 'VRM', source: 'PawnIO', unit: '°C', val: 52, decimals: 0, showUnit: true, min: 0, max: 115, warn: 85, crit: 95, graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#FB923C' },
+      { id: 'cpu_c0_temp', catId: 'cpu', name: 'CPU Core #0 Temp', shortLabel: 'C0', source: 'PawnIO', unit: '°C', val: 60, decimals: 0, showUnit: true, min: 0, max: 100, warn: 85, crit: 95, graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#F97316' },
+      { id: 'pc_latency', catId: 'perf', name: 'PC Latency (Reflex)', shortLabel: 'Lat', source: 'PresentMon', unit: 'ms', val: 11.4, decimals: 1, showUnit: true, min: 0, max: 50, warn: 25, crit: 40, graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#22C55E' },
+      { id: 'fps_avg', catId: 'perf', name: 'Session Avg FPS', shortLabel: 'Avg', source: 'PresentMon', unit: 'FPS', val: 138, decimals: 0, showUnit: true, min: 0, max: 240, warn: '', crit: '', graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#4ADE80' },
+      { id: 'stutter_cnt', catId: 'perf', name: 'Stutter Events', shortLabel: 'Stut', source: 'PresentMon', unit: '', val: 0, decimals: 0, showUnit: false, min: 0, max: 20, warn: 3, crit: 8, graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#F87171' },
+      { id: 'nvme_temp', catId: 'sys', name: 'NVMe SSD #0 Temp', shortLabel: 'SSD', source: 'OS', unit: '°C', val: 44, decimals: 0, showUnit: true, min: 0, max: 85, warn: 65, crit: 75, graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#14B8A6' },
+      { id: 'net_up', catId: 'sys', name: 'Network Upload', shortLabel: 'UL', source: 'OS', unit: 'MB/s', val: 0.4, decimals: 1, showUnit: true, min: 0, max: 50, warn: '', crit: '', graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#14B8A6' },
+      { id: 'net_ping', catId: 'sys', name: 'Network Ping (RTT)', shortLabel: 'Ping', source: 'OS', unit: 'ms', val: 24, decimals: 0, showUnit: true, min: 0, max: 200, warn: 80, crit: 120, graphStyle: 'line', graphW: 72, format: 'text', inTray: false, color: '#38BDF8' }
+    ];
+
+    const state = {
+      activeView: 'osd',
+      activeSettingsTab: 'general',
+      activeInspTab: 'sensor',
+      activeStyleSubTab: 'layout',
+      sensorCatFilter: 'all',
+      sensorSearchQuery: '',
+      theme: 'obsidian',
+      osdEnabled: true,
+      osdLayout: 'vertical',
+      osdScene: 'scene-dark',
+      profilesLocked: false,
+      activeProfile: 3,
+      voltageUnlocked: false,
+      voltageMonitor: true,
+      watchdogEnabled: true,
+      startWithOs: true,
+      startMinimized: true,
+      closeToTray: true,
+      singleInstance: true,
+      tempUnit: 'C',
+      autoUpdateCheck: true,
+      autoDownloadUpdate: false,
+      updateChannel: 'stable',
+      updateStatus: 'available',
+      updateProgress: 0,
+      dcompClickThrough: true,
+      hideOsdInShots: true,
+      screenshotFormat: 'png',
+      logLevel: 'info',
+      osdPosPreset: 'tl',
+      autoExcludeHw: true,
+      zeroRpmOverride: false,
+      revertSeconds: 15,
+      fanMode: 'curve',
+      linkLimits: true,
+      priority: 'power',
+      startupApply: true,
+      pollMs: 1000,
+      fanHysteresis: 3,
+      fanUpdateMs: 1500,
+      benchLogPath: 'C:\\Users\\Amer\\Documents\\Aether\\Benchmarks',
+      screenshotPath: 'C:\\Users\\Amer\\Pictures\\Aether',
+      hotkeys: [
+        { id: 'osd', label: 'Toggle On-Screen Display', desc: 'Show or hide the overlay instantly in-game', combo: 'Ctrl + Shift + O' },
+        { id: 'bench', label: 'Start / Stop Frametime Benchmark', desc: 'Begin or finish PresentMon CSV logging', combo: 'Ctrl + Shift + B' },
+        { id: 'shot', label: 'Capture Screenshot', desc: 'Save lossless screenshot to your capture folder', combo: 'Ctrl + Shift + S' },
+        { id: 'prof', label: 'Cycle Tuning Profile (1–5)', desc: 'Switch active GPU profile without leaving the game', combo: 'Ctrl + Alt + P' }
+      ],
+      recordingHotkeyId: null,
+      profiles: {
+        1: { name: 'Stock', core: 0, mem: 0, volt: 0, power: 100, temp: 83, fan: 45, fps: 0 },
+        2: { name: 'Balanced OC', core: 105, mem: 450, volt: 0, power: 100, temp: 83, fan: 58, fps: 0 },
+        3: { name: 'Quiet Undervolt', core: -200, mem: -65, volt: 0, power: 65, temp: 75, fan: 49, fps: 141 },
+        4: { name: 'Competitive', core: 75, mem: 300, volt: 0, power: 85, temp: 79, fan: 68, fps: 240 },
+        5: { name: 'Max Performance', core: 135, mem: 750, volt: 20, power: 112, temp: 88, fan: 82, fps: 0 }
+      },
+      sensorCategories: [
+        { id: 'gpu0', title: 'GPU 0 · GeForce RTX 3090', osdLabel: 'GPU0', collapsed: false, inlineRow: true, dividerAfter: false },
+        { id: 'vram', title: 'Memory & VRAM', osdLabel: 'MEM', collapsed: false, inlineRow: true, dividerAfter: false },
+        { id: 'cpu', title: 'CPU · Ryzen 9 7950X', osdLabel: 'CPU', collapsed: true, inlineRow: true, dividerAfter: true },
+        { id: 'perf', title: 'Performance · PresentMon', osdLabel: 'D3D12', collapsed: false, inlineRow: true, dividerAfter: false },
+        { id: 'sys', title: 'System & Network', osdLabel: 'SYS', collapsed: true, inlineRow: true, dividerAfter: false }
+      ],
+      sensors: [
+        // GPU 0
+        { id: 'gpu_temp', catId: 'gpu0', name: 'GPU Temperature', shortLabel: '', source: 'NVAPI', unit: '°C', val: 61, decimals: 0, showUnit: true, min: 0, max: 100, warn: 75, crit: 85, graphStyle: 'line', graphW: 72, inOsd: true, format: 'text', inTray: true, color: '#3B82F6' },
+        { id: 'gpu_hotspot', catId: 'gpu0', name: 'GPU Hotspot Temp', shortLabel: 'Hot', source: 'NVAPI', unit: '°C', val: 74, decimals: 0, showUnit: true, min: 0, max: 110, warn: 90, crit: 100, graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#F97316' },
+        { id: 'gpu_usage', catId: 'gpu0', name: 'GPU Utilization', shortLabel: '', source: 'NVAPI', unit: '%', val: 84, decimals: 0, showUnit: true, min: 0, max: 100, warn: '', crit: '', graphStyle: 'area', graphW: 72, inOsd: true, format: 'bar', inTray: false, color: '#60A5FA' },
+        { id: 'gpu_clock', catId: 'gpu0', name: 'Core Clock', shortLabel: '', source: 'NVAPI', unit: 'MHz', val: 1749, decimals: 0, showUnit: true, min: 200, max: 2400, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: true, format: 'text', inTray: false, color: '#38BDF8' },
+        { id: 'gpu_power', catId: 'gpu0', name: 'Board Power', shortLabel: '', source: 'NVAPI', unit: 'W', val: 232, decimals: 0, showUnit: true, min: 0, max: 400, warn: 320, crit: 350, graphStyle: 'line', graphW: 72, inOsd: true, format: 'text', inTray: false, color: '#F59E0B' },
+        { id: 'gpu_volt', catId: 'gpu0', name: 'Core Voltage', shortLabel: '', source: 'NVAPI', unit: 'mV', val: 875, decimals: 0, showUnit: true, min: 650, max: 1200, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#818CF8' },
+        { id: 'gpu_fan_pct', catId: 'gpu0', name: 'Fan Speed (%)', shortLabel: 'Fan', source: 'NVAPI', unit: '%', val: 49, decimals: 0, showUnit: true, min: 0, max: 100, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#38BDF8' },
+        { id: 'gpu_fan_rpm', catId: 'gpu0', name: 'Fan Speed (RPM)', shortLabel: '', source: 'NVAPI', unit: 'RPM', val: 1420, decimals: 0, showUnit: true, min: 0, max: 3000, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#38BDF8' },
+        // VRAM & Memory
+        { id: 'vram', catId: 'vram', name: 'VRAM Usage', shortLabel: '', source: 'NVAPI', unit: 'MB', val: 8420, decimals: 0, showUnit: true, min: 0, max: 24576, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: true, format: 'text', inTray: false, color: '#A855F7' },
+        { id: 'vram_clock', catId: 'vram', name: 'VRAM Clock', shortLabel: '', source: 'NVAPI', unit: 'MHz', val: 9685, decimals: 0, showUnit: true, min: 400, max: 11000, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#C084FC' },
+        { id: 'vram_temp', catId: 'vram', name: 'VRAM Junction Temp', shortLabel: 'MemT', source: 'NVAPI', unit: '°C', val: 78, decimals: 0, showUnit: true, min: 0, max: 110, warn: 95, crit: 105, graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#EC4899' },
+        { id: 'sys_ram', catId: 'vram', name: 'System RAM Usage', shortLabel: 'RAM', source: 'OS', unit: 'GB', val: 14.2, decimals: 1, showUnit: true, min: 0, max: 32, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#94A3B8' },
+        // CPU
+        { id: 'cpu_temp', catId: 'cpu', name: 'CPU Package Temp', shortLabel: '', source: 'PawnIO', unit: '°C', val: 58, decimals: 0, showUnit: true, min: 0, max: 100, warn: 80, crit: 90, graphStyle: 'line', graphW: 72, inOsd: true, format: 'text', inTray: false, color: '#F97316' },
+        { id: 'cpu_usage', catId: 'cpu', name: 'CPU Total Usage', shortLabel: '', source: 'OS', unit: '%', val: 34, decimals: 0, showUnit: true, min: 0, max: 100, warn: '', crit: '', graphStyle: 'bar', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#FB923C' },
+        { id: 'cpu_power', catId: 'cpu', name: 'CPU Package Power', shortLabel: '', source: 'PawnIO', unit: 'W', val: 68, decimals: 0, showUnit: true, min: 0, max: 200, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#F59E0B' },
+        { id: 'cpu_clock', catId: 'cpu', name: 'CPU Effective Clock', shortLabel: '', source: 'PawnIO', unit: 'MHz', val: 4850, decimals: 0, showUnit: true, min: 800, max: 5800, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#FBBF24' },
+        // Performance (PresentMon)
+        { id: 'fps', catId: 'perf', name: 'Framerate', shortLabel: '', source: 'PresentMon', unit: 'FPS', val: 141, decimals: 0, showUnit: true, min: 0, max: 240, warn: '', crit: '', graphStyle: 'area', graphW: 84, inOsd: true, format: 'both', inTray: false, color: '#22C55E' },
+        { id: 'frametime', catId: 'perf', name: 'Frametime', shortLabel: '', source: 'PresentMon', unit: 'ms', val: 7.1, decimals: 1, showUnit: true, min: 0, max: 33, warn: '', crit: '', graphStyle: 'line', graphW: 84, inOsd: false, format: 'text', inTray: false, color: '#22C55E' },
+        { id: 'fps_1low', catId: 'perf', name: '1% Low FPS', shortLabel: '1%', source: 'PresentMon', unit: 'FPS', val: 118, decimals: 0, showUnit: true, min: 0, max: 240, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#4ADE80' },
+        { id: 'fps_01low', catId: 'perf', name: '0.1% Low FPS', shortLabel: '0.1%', source: 'PresentMon', unit: 'FPS', val: 94, decimals: 0, showUnit: true, min: 0, max: 240, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#4ADE80' },
+        { id: 'gpu_busy', catId: 'perf', name: 'GPU Busy Time', shortLabel: 'Busy', source: 'PresentMon', unit: 'ms', val: 6.4, decimals: 1, showUnit: true, min: 0, max: 33, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#A855F7' },
+        // System & Network
+        { id: 'net_down', catId: 'sys', name: 'Network Download', shortLabel: 'DL', source: 'OS', unit: 'MB/s', val: 2.4, decimals: 1, showUnit: true, min: 0, max: 100, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#14B8A6' },
+        { id: 'clock_time', catId: 'sys', name: 'Local Time', shortLabel: '', source: 'OS', unit: '', val: '23:01', decimals: 0, showUnit: false, min: 0, max: 100, warn: '', crit: '', graphStyle: 'line', graphW: 72, inOsd: false, format: 'text', inTray: false, color: '#94A3B8' }
+      ],
+      selectedSensorId: 'gpu_temp',
+      frametimeHistory: [7.1, 7.2, 7.0, 7.4, 7.1, 6.9, 7.3, 7.8, 7.1, 7.0, 7.2, 7.1, 7.5, 7.0, 7.1, 7.2],
+      osd: {
+        x: 26, y: 24, fontSize: 12, fontWeight: 500, font: "'JetBrains Mono', monospace",
+        padding: 9, lineGap: 3, radius: 7, shadow: true, outline: false, fill: true, border: true,
+        opacity: 76, palette: 'aether', colGroup: '#60A5FA', colVal: '#F8FAFC', colFps: '#4ADE80', bgHex: '#0A0D14'
+      },
+      programs: [
+        { id: 1, name: 'Wuthering Waves', exe: 'Client-Win64-Shipping.exe', type: 'Game', excluded: false, fpsCap: 120, iconBg: 'linear-gradient(135deg,#1E3A5F,#3B82F6)', iconKey: 'ww' },
+        { id: 2, name: 'NTE: Neverness to Everness', exe: 'NTE-Win64.exe', type: 'Game', excluded: false, fpsCap: 0, iconBg: 'linear-gradient(135deg,#0891B2,#EC4899)', iconKey: 'nte' },
+        { id: 3, name: 'Where Winds Meet', exe: 'wwm.exe', type: 'Game', excluded: false, fpsCap: 0, iconBg: 'linear-gradient(135deg,#451A03,#B45309)', iconKey: 'wwm' },
+        { id: 4, name: 'Zenless Zone Zero', exe: 'ZenlessZoneZero.exe', type: 'Game', excluded: false, fpsCap: 141, iconBg: 'linear-gradient(135deg,#EA580C,#FACC15)', iconKey: 'zzz' },
+        { id: 5, name: 'VLC Media Player', exe: 'vlc.exe', type: 'GPU App', excluded: true, fpsCap: 0, iconBg: 'linear-gradient(135deg,#EA580C,#F97316)', iconKey: 'vlc' },
+        { id: 6, name: 'Genshin Impact', exe: 'GenshinImpact.exe', type: 'Game', excluded: true, fpsCap: 60, iconBg: 'linear-gradient(135deg,#4F46E5,#38BDF8)', iconKey: 'gi' },
+        { id: 7, name: 'Google Chrome', exe: 'chrome.exe', type: 'GPU App', excluded: true, fpsCap: 0, iconBg: 'linear-gradient(135deg,#2563EB,#22C55E)', iconKey: 'chrome' },
+        { id: 8, name: 'Discord', exe: 'Discord.exe', type: 'GPU App', excluded: true, fpsCap: 0, iconBg: 'linear-gradient(135deg,#4F46E5,#6366F1)', iconKey: 'discord' },
+        { id: 9, name: 'Visual Studio Code', exe: 'Code.exe', type: 'GPU App', excluded: true, fpsCap: 0, iconBg: 'linear-gradient(135deg,#0284C7,#38BDF8)', iconKey: 'vscode' }
+      ],
+      progTab: 'all',
+      progTypeFilter: 'all',
+      curveTab: 'vf',
+      drawMode: 'assist',
+      vfPoints: [
+        { mv: 700, mhz: 1200 }, { mv: 750, mhz: 1365 }, { mv: 800, mhz: 1530 },
+        { mv: 850, mhz: 1710 }, { mv: 875, mhz: 1815 }, { mv: 925, mhz: 1815 },
+        { mv: 1000, mhz: 1815 }, { mv: 1100, mhz: 1815 }, { mv: 1200, mhz: 1815 }
+      ],
+      vfStock: [
+        { mv: 700, mhz: 1280 }, { mv: 750, mhz: 1420 }, { mv: 800, mhz: 1560 },
+        { mv: 850, mhz: 1700 }, { mv: 875, mhz: 1760 }, { mv: 925, mhz: 1860 },
+        { mv: 1000, mhz: 1945 }, { mv: 1100, mhz: 2010 }, { mv: 1200, mhz: 2025 }
+      ],
+      fanPoints: [
+        { c: 30, pct: 0 }, { c: 45, pct: 35 }, { c: 60, pct: 50 },
+        { c: 72, pct: 70 }, { c: 82, pct: 90 }, { c: 90, pct: 100 }
+      ],
+      assistTarget: { mv: 875, mhz: 1815 },
+      isDrawingCurve: false,
+      draggingCurveIdx: -1,
+      lastCurveY: null
+    };
+
+    const $ = (s) => document.querySelector(s);
+    const $$ = (s) => document.querySelectorAll(s);
+    let toastTimer;
+    function showToast(msg) {
+      $('#toastText').textContent = msg;
+      $('#toast').classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 2200);
+    }
+
+    // Reusable Custom Dropdown (.c-select)
+    function renderCustomSelect(id, options, value, onSelectExpr, { sm = false, mono = false, alignRight = false } = {}) {
+      const cur = options.find(o => String(o.value) === String(value)) || options[0];
+      return `
+        <div class="c-select ${sm ? 'c-select-sm' : ''}" data-cselect="${id}">
+          <button type="button" class="c-select-btn ${mono ? 'mono' : ''}" onclick="event.stopPropagation(); toggleCustomSelect('${id}')">
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${cur.label}</span>
+            <svg class="c-select-chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="c-select-menu ${alignRight ? 'align-right' : ''}">
+            ${options.map(o => `
+              <button type="button" class="c-select-opt ${mono ? 'mono' : ''} ${String(o.value) === String(value) ? 'active' : ''}"
+                onclick="event.stopPropagation(); closeAllSelects(); ${onSelectExpr.replace('__VAL__', JSON.stringify(o.value))}">
+                <span>${o.label}</span>
+                ${String(o.value) === String(value) ? '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+    window.toggleCustomSelect = (id) => {
+      const el = document.querySelector(`[data-cselect="${id}"]`);
+      const wasOpen = el && el.classList.contains('open');
+      closeAllSelects();
+      if (el && !wasOpen) el.classList.add('open');
+    };
+    window.closeAllSelects = () => { $$('.c-select.open').forEach(el => el.classList.remove('open')); };
+    document.addEventListener('click', () => closeAllSelects());
+
+    function renderColorPill(value, oninputExpr, label = '') {
+      return `
+        <label class="color-pill" title="Pick color">
+          <span class="color-dot" style="background:${value};"></span>
+          <span class="mono fs-12" style="color:var(--text-primary);">${label || value.toUpperCase()}</span>
+          <input type="color" value="${value}" oninput="${oninputExpr}" />
+        </label>
+      `;
+    }
+    function hexToRgba(hex, alpha) {
+      const c = hex.replace('#', '');
+      const r = parseInt(c.substring(0, 2), 16) || 10;
+      const g = parseInt(c.substring(2, 4), 16) || 13;
+      const b = parseInt(c.substring(4, 6), 16) || 20;
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    function appIconSvg(key) {
+      if (key === 'vlc') return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 3l6 15H6L12 3z"/><line x1="4" y1="20" x2="20" y2="20"/><line x1="9" y1="12" x2="15" y2="12"/></svg>`;
+      if (key === 'chrome') return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/></svg>`;
+      if (key === 'discord') return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="3" y="6" width="18" height="12" rx="5"/><circle cx="9" cy="12" r="1.4" fill="#fff"/><circle cx="15" cy="12" r="1.4" fill="#fff"/></svg>`;
+      if (key === 'vscode') return `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>`;
+      if (key === 'zzz') return `<span class="mono" style="font-weight:800; font-size:13px;">ZZZ</span>`;
+      if (key === 'ww') return `<span style="font-weight:800; font-size:12px;">WW</span>`;
+      if (key === 'nte') return `<span style="font-weight:800; font-size:11.5px;">NTE</span>`;
+      if (key === 'wwm') return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 3v18M5 8h14M7 14h10"/></svg>`;
+      if (key === 'gi') return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><polygon points="12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9 12 2"/></svg>`;
+      return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>`;
+    }
+
+    function switchView(view) {
+      state.activeView = view;
+      $$('.view-section').forEach(el => el.classList.toggle('active', el.id === `view-${view}`));
+      $$('.sidebar .nav-item[data-view]').forEach(btn => btn.classList.toggle('active', btn.dataset.view === view));
+      if (view === 'curves') setTimeout(drawCurve, 20);
+      if (view === 'osd') renderOsdPreview();
+    }
+    window.switchView = switchView;
+
+    $$('.sidebar .nav-item[data-view]').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+    $('#collapseSidebarBtn').addEventListener('click', () => { $('#sidebar').classList.toggle('collapsed'); if (state.activeView === 'curves') setTimeout(drawCurve, 180); });
+    function openReportModal() { $('#reportIssueModal').classList.add('open'); }
+    function closeReportModal() { $('#reportIssueModal').classList.remove('open'); }
+    $('#reportIssueTopBtn').addEventListener('click', openReportModal);
+    $('#sidebarReportBtn').addEventListener('click', openReportModal);
+    $('#closeReportModalBtn').addEventListener('click', closeReportModal);
+    $('#reportIssueModal').addEventListener('click', (e) => { if (e.target === $('#reportIssueModal')) closeReportModal(); });
+    $$('[data-issuetype]').forEach(btn => btn.addEventListener('click', () => {
+      $$('[data-issuetype]').forEach(b => b.classList.toggle('active', b === btn));
+    }));
+    $('#copyDiagBtn').addEventListener('click', () => showToast('Hardware diagnostics copied to clipboard'));
+    $('#submitIssueBtn').addEventListener('click', () => { closeReportModal(); showToast('Opened pre-filled GitHub issue'); });
+    $('#quickThemeBtn').addEventListener('click', () => { switchView('settings'); renderSettingsTab('appearance'); });
+
+    function setTheme(themeId) {
+      state.theme = themeId;
+      document.documentElement.setAttribute('data-theme', themeId);
+      if (state.activeView === 'curves') drawCurve();
+      if (state.activeView === 'settings' && state.activeSettingsTab === 'appearance') renderSettingsTab('appearance');
+      const t = THEMES.find(x => x.id === themeId);
+      if (t) showToast(`Theme: ${t.name}`);
+    }
+    window.setTheme = setTheme;
+
+    $('#osdGlobalPill').addEventListener('click', () => {
+      state.osdEnabled = !state.osdEnabled;
+      const pill = $('#osdGlobalPill');
+      pill.className = `status-pill ${state.osdEnabled ? 'green' : 'neutral'}`;
+      pill.innerHTML = `<span class="dot" style="background: ${state.osdEnabled ? 'var(--success-dot)' : 'var(--text-muted)'};"></span><span>${state.osdEnabled ? 'OSD active' : 'OSD paused'}</span>`;
+      showToast(state.osdEnabled ? 'On-Screen Display enabled' : 'On-Screen Display paused');
+    });
+
+    // ==================== 1. TUNE ====================
+    function renderProfiles() {
+      const container = $('#profileList');
+      container.innerHTML = '';
+      Object.entries(state.profiles).forEach(([slot, p]) => {
+        const s = Number(slot), active = s === state.activeProfile;
+        const btn = document.createElement('button');
+        btn.className = `profile-btn ${active ? 'active' : ''}`;
+        btn.innerHTML = `
+          <div class="row" style="gap:10px;">
+            <span class="mono fw-600" style="width:14px; color:${active ? 'var(--accent-text)' : 'var(--text-muted)'};">${s}</span>
+            <div>
+              <div>${p.name}</div>
+              <div class="mono" style="font-size:11px; color:var(--text-muted); margin-top:2px;">${p.core >= 0 ? '+' : ''}${p.core} MHz · ${p.power}% PL</div>
+            </div>
+          </div>
+          <span class="mono fs-12 text-mut">${p.fps > 0 ? p.fps + ' FPS' : 'Max'}</span>
+        `;
+        btn.addEventListener('click', () => { state.activeProfile = s; loadProfileToSliders(s); renderProfiles(); showToast(`Loaded Slot ${s}: ${p.name}`); });
+        container.appendChild(btn);
+      });
+      $('#saveSlotBtn').textContent = `Save Slot ${state.activeProfile}`;
+    }
+
+    function loadProfileToSliders(slot) {
+      const p = state.profiles[slot];
+      $('#sliderCore').value = p.core; $('#sliderMem').value = p.mem; $('#sliderVolt').value = p.volt;
+      $('#sliderPower').value = p.power; $('#sliderTemp').value = p.temp; $('#sliderFan').value = p.fan; $('#sliderFps').value = p.fps;
+      syncTuneReadouts();
+    }
+
+    function syncTuneReadouts() {
+      const core = Number($('#sliderCore').value), mem = Number($('#sliderMem').value), volt = Number($('#sliderVolt').value);
+      const power = Number($('#sliderPower').value), temp = Number($('#sliderTemp').value), fan = Number($('#sliderFan').value), fps = Number($('#sliderFps').value);
+      $('#valCore').textContent = `${core >= 0 ? '+' : ''}${core} MHz`;
+      $('#valMem').textContent = `${mem >= 0 ? '+' : ''}${mem} MHz`;
+      $('#sliderVolt').disabled = !state.voltageUnlocked;
+      $('#valVolt').textContent = state.voltageUnlocked ? `+${volt}%` : 'Locked (unlock in Settings › GPU & Safety)';
+      $('#valVolt').style.color = state.voltageUnlocked ? 'var(--accent-text)' : 'var(--text-muted)';
+      $('#valPower').textContent = `${power}%`;
+      $('#valTemp').textContent = `${temp} °C`;
+      $('#sliderFan').disabled = state.fanMode !== 'manual';
+      $('#valFan').textContent = state.fanMode === 'manual' ? `${fan}%` : `${fan}% (${state.fanMode === 'curve' ? 'Curve' : 'Auto'})`;
+      $('#valFps').textContent = fps === 0 ? 'Unlimited' : `${fps} FPS`;
+    }
+
+    ['sliderCore', 'sliderMem', 'sliderVolt', 'sliderFan', 'sliderFps'].forEach(id => $(`#${id}`).addEventListener('input', syncTuneReadouts));
+    $('#sliderPower').addEventListener('input', () => { if (state.linkLimits) $('#sliderTemp').value = Math.min(91, Math.max(65, Math.round(65 + ((Number($('#sliderPower').value) - 40) / 75) * 26))); syncTuneReadouts(); });
+    $('#sliderTemp').addEventListener('input', () => { if (state.linkLimits) $('#sliderPower').value = Math.min(115, Math.max(40, Math.round(40 + ((Number($('#sliderTemp').value) - 65) / 26) * 75))); syncTuneReadouts(); });
+    $('#linkLimitsChk').addEventListener('change', (e) => { state.linkLimits = e.target.checked; });
+    $('#prioPowerBtn').addEventListener('click', () => { state.priority = 'power'; $('#prioPowerBtn').classList.add('active'); $('#prioTempBtn').classList.remove('active'); });
+    $('#prioTempBtn').addEventListener('click', () => { state.priority = 'temp'; $('#prioTempBtn').classList.add('active'); $('#prioPowerBtn').classList.remove('active'); });
+    $$('[data-fanmode]').forEach(btn => btn.addEventListener('click', () => { state.fanMode = btn.dataset.fanmode; $$('[data-fanmode]').forEach(b => b.classList.toggle('active', b === btn)); syncTuneReadouts(); }));
+    $('#lockProfilesBtn').addEventListener('click', () => { state.profilesLocked = !state.profilesLocked; $('#lockProfilesLabel').textContent = state.profilesLocked ? 'Locked' : 'Unlocked'; showToast(state.profilesLocked ? 'Profiles locked' : 'Profiles unlocked'); });
+    $('#startupApplySwitch').addEventListener('click', () => { state.startupApply = !state.startupApply; $('#startupApplySwitch').classList.toggle('on', state.startupApply); });
+    $('#goCurveBtn').addEventListener('click', () => switchView('curves'));
+    $('#resetTuneBtn').addEventListener('click', () => { loadProfileToSliders(1); showToast('Reset sliders to stock'); });
+    $('#saveSlotBtn').addEventListener('click', () => {
+      if (state.profilesLocked) return showToast('Unlock profiles first');
+      const p = state.profiles[state.activeProfile];
+      p.core = Number($('#sliderCore').value); p.mem = Number($('#sliderMem').value); p.volt = Number($('#sliderVolt').value);
+      p.power = Number($('#sliderPower').value); p.temp = Number($('#sliderTemp').value); p.fan = Number($('#sliderFan').value); p.fps = Number($('#sliderFps').value);
+      renderProfiles(); showToast(`Saved to Slot ${state.activeProfile}`);
+    });
+    $('#applyTuneBtn').addEventListener('click', () => showToast('Applied tuning to GeForce RTX 3090'));
+
+    // ==================== 2. CURVES (Shortcuts: Shift+Drag, Ctrl+Drag, Wheel, Double-click) ====================
+    const canvas = $('#curveCanvas'), ctx = canvas.getContext('2d');
+    function applyUndervoltAssist(mv, mhz) {
+      state.assistTarget = { mv, mhz };
+      const baseMhz = Math.max(900, mhz - Math.round((mv - 700) * 3.1));
+      state.vfPoints.forEach(pt => {
+        if (pt.mv >= mv) pt.mhz = mhz;
+        else {
+          const t = (pt.mv - 700) / Math.max(1, mv - 700);
+          pt.mhz = Math.round((baseMhz + t * (mhz - baseMhz)) / 15) * 15;
+        }
+      });
+    }
+
+    $$('[data-drawmode]').forEach(btn => btn.addEventListener('click', () => {
+      state.drawMode = btn.dataset.drawmode;
+      $$('[data-drawmode]').forEach(b => b.classList.toggle('active', b === btn));
+      drawCurve();
+    }));
+    $$('[data-curvetab]').forEach(btn => btn.addEventListener('click', () => {
+      state.curveTab = btn.dataset.curvetab;
+      $$('[data-curvetab]').forEach(b => b.classList.toggle('active', b === btn));
+      $('#vfTools').classList.toggle('hidden', state.curveTab !== 'vf');
+      $('#fanTools').classList.toggle('hidden', state.curveTab !== 'fan');
+      drawCurve();
+    }));
+
+    function drawCurve() {
+      const rect = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      const w = Math.max(400, rect.width), h = 350;
+      canvas.width = w * dpr; canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const pad = { l: 56, r: 24, t: 20, b: 36 }, pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
+      const isLight = state.theme === 'ca-light', isVf = state.curveTab === 'vf';
+      const xMin = isVf ? 700 : 20, xMax = isVf ? 1250 : 100, yMin = isVf ? 600 : 0, yMax = isVf ? 2400 : 100;
+      const xToPx = (x) => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
+      const yToPx = (y) => pad.t + ph - ((y - yMin) / (yMax - yMin)) * ph;
+      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#3B82F6';
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = isLight ? '#E6EBF2' : 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1; ctx.font = '11px monospace'; ctx.fillStyle = '#64748B';
+
+      (isVf ? [600,900,1200,1500,1800,2100,2400] : [0,20,40,60,80,100]).forEach(y => {
+        const py = yToPx(y); ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(w - pad.r, py); ctx.stroke();
+        ctx.fillText(isVf ? `${y}` : `${y}%`, 10, py + 4);
+      });
+      (isVf ? [700,800,900,1000,1100,1200] : [20,30,40,50,60,70,80,90,100]).forEach(x => {
+        const px = xToPx(x); ctx.beginPath(); ctx.moveTo(px, pad.t); ctx.lineTo(px, h - pad.b); ctx.stroke();
+        ctx.fillText(isVf ? `${x}mV` : `${x}°C`, px - 16, h - 12);
+      });
+
+      if (isVf) {
+        ctx.strokeStyle = isLight ? 'rgba(100,116,139,0.35)' : 'rgba(148,163,184,0.28)';
+        ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5; ctx.beginPath();
+        state.vfStock.forEach((pt, i) => { i === 0 ? ctx.moveTo(xToPx(pt.mv), yToPx(pt.mhz)) : ctx.lineTo(xToPx(pt.mv), yToPx(pt.mhz)); });
+        ctx.stroke(); ctx.setLineDash([]);
+      }
+
+      const pts = isVf ? state.vfPoints : state.fanPoints;
+      ctx.strokeStyle = accent; ctx.lineWidth = 2.4; ctx.beginPath();
+      pts.forEach((pt, i) => {
+        const px = xToPx(isVf ? pt.mv : pt.c), py = yToPx(isVf ? pt.mhz : pt.pct);
+        i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+
+      pts.forEach(pt => {
+        const px = xToPx(isVf ? pt.mv : pt.c), py = yToPx(isVf ? pt.mhz : pt.pct);
+        ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = isLight ? '#FFFFFF' : '#10141C'; ctx.lineWidth = 1.5; ctx.stroke();
+      });
+
+      if (isVf && state.drawMode === 'assist') {
+        const tx = xToPx(state.assistTarget.mv), ty = yToPx(state.assistTarget.mhz);
+        ctx.strokeStyle = 'rgba(34,197,94,0.45)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(tx, pad.t); ctx.lineTo(tx, h - pad.b); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pad.l, ty); ctx.lineTo(w - pad.r, ty); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#22C55E'; ctx.beginPath(); ctx.arc(tx, ty, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 2; ctx.stroke();
+      }
+    }
+
+    function handleCurvePointer(e) {
+      const rect = canvas.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const pad = { l: 56, r: 24, t: 20, b: 36 }, pw = rect.width - pad.l - pad.r, ph = 350 - pad.t - pad.b;
+      const rx = Math.min(1, Math.max(0, (mx - pad.l) / pw)), ry = Math.min(1, Math.max(0, 1 - (my - pad.t) / ph));
+      const isVf = state.curveTab === 'vf';
+
+      if (e.shiftKey && state.lastCurveY !== null) {
+        const dy = state.lastCurveY - my;
+        if (isVf) {
+          const delta = Math.round(dy * 3);
+          state.vfPoints.forEach(p => p.mhz = Math.max(600, Math.min(2400, p.mhz + delta)));
+          state.assistTarget.mhz = Math.max(1100, Math.min(2300, state.assistTarget.mhz + delta));
+          $('#curveReadout').textContent = `Shift+Drag: shifted whole curve (${delta >= 0 ? '+' : ''}${delta} MHz)`;
+        }
+        state.lastCurveY = my;
+        drawCurve();
+        return;
+      }
+      state.lastCurveY = my;
+
+      if (isVf && state.drawMode === 'assist') {
+        const mv = e.ctrlKey ? state.assistTarget.mv : Math.round((700 + rx * 450) / 25) * 25;
+        const mhz = Math.round((1100 + ry * 1200) / 15) * 15;
+        applyUndervoltAssist(mv, mhz);
+        $('#curveReadout').textContent = `${e.ctrlKey ? 'Ctrl-locked ' : ''}${mv} mV @ ${mhz} MHz`;
+      } else if (state.drawMode === 'freehand') {
+        const pts = isVf ? state.vfPoints : state.fanPoints;
+        const xVal = isVf ? 700 + rx * 550 : 20 + rx * 80;
+        let idx = 0, best = 1e9;
+        pts.forEach((p, i) => { const d = Math.abs((isVf ? p.mv : p.c) - xVal); if (d < best) { best = d; idx = i; } });
+        if (isVf) { pts[idx].mhz = Math.round((600 + ry * 1800) / 15) * 15; $('#curveReadout').textContent = `${pts[idx].mv} mV → ${pts[idx].mhz} MHz`; }
+        else { pts[idx].pct = Math.round(ry * 100); $('#curveReadout').textContent = `${pts[idx].c} °C → ${pts[idx].pct}%`; }
+      } else if (state.draggingCurveIdx >= 0) {
+        if (isVf) { state.vfPoints[state.draggingCurveIdx].mhz = Math.round((600 + ry * 1800) / 15) * 15; $('#curveReadout').textContent = `${state.vfPoints[state.draggingCurveIdx].mv} mV → ${state.vfPoints[state.draggingCurveIdx].mhz} MHz`; }
+        else { state.fanPoints[state.draggingCurveIdx].pct = Math.round(ry * 100); $('#curveReadout').textContent = `${state.fanPoints[state.draggingCurveIdx].c} °C → ${state.fanPoints[state.draggingCurveIdx].pct}%`; }
+      }
+      drawCurve();
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+      state.isDrawingCurve = true; state.lastCurveY = e.clientY - canvas.getBoundingClientRect().top;
+      if (state.drawMode === 'nodes') {
+        const rect = canvas.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+        const isVf = state.curveTab === 'vf', pad = { l: 56, r: 24, t: 20, b: 36 }, pw = rect.width - pad.l - pad.r, ph = 350 - pad.t - pad.b;
+        const xMin = isVf ? 700 : 20, xMax = isVf ? 1250 : 100, yMin = isVf ? 600 : 0, yMax = isVf ? 2400 : 100;
+        state.draggingCurveIdx = (isVf ? state.vfPoints : state.fanPoints).findIndex(pt => {
+          const px = pad.l + (((isVf ? pt.mv : pt.c) - xMin) / (xMax - xMin)) * pw;
+          const py = pad.t + ph - (((isVf ? pt.mhz : pt.pct) - yMin) / (yMax - yMin)) * ph;
+          return Math.hypot(mx - px, my - py) < 16;
+        });
+      }
+      handleCurvePointer(e);
+    });
+    canvas.addEventListener('dblclick', (e) => {
+      if (state.curveTab !== 'vf') return;
+      const rect = canvas.getBoundingClientRect(), rx = Math.min(1, Math.max(0, (e.clientX - rect.left - 56) / (rect.width - 80)));
+      const ry = Math.min(1, Math.max(0, 1 - (e.clientY - rect.top - 20) / 294));
+      const mv = Math.round((700 + rx * 450) / 25) * 25, mhz = Math.round((1100 + ry * 1200) / 15) * 15;
+      applyUndervoltAssist(mv, mhz); drawCurve(); showToast(`Flattened ceiling at ${mv} mV @ ${mhz} MHz`);
+    });
+    canvas.addEventListener('wheel', (e) => {
+      if (state.curveTab !== 'vf') return;
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 5 : -5;
+      state.assistTarget.mhz = Math.max(1100, Math.min(2300, state.assistTarget.mhz + step));
+      applyUndervoltAssist(state.assistTarget.mv, state.assistTarget.mhz);
+      $('#curveReadout').textContent = `Fine nudge: ${state.assistTarget.mv} mV @ ${state.assistTarget.mhz} MHz`;
+      drawCurve();
+    }, { passive: false });
+    window.addEventListener('mousemove', (e) => { if (state.isDrawingCurve) handleCurvePointer(e); });
+    window.addEventListener('mouseup', () => { state.isDrawingCurve = false; state.draggingCurveIdx = -1; state.lastCurveY = null; });
+
+    $('#presetRecommendedBtn').addEventListener('click', () => { applyUndervoltAssist(875, 1815); drawCurve(); showToast('Recommended Undervolt loaded'); });
+    $('#presetEfficiencyBtn').addEventListener('click', () => { applyUndervoltAssist(900, 1905); drawCurve(); showToast('Sweet Spot loaded'); });
+    $('#shiftUpBtn').addEventListener('click', () => { state.vfPoints.forEach(p => p.mhz = Math.min(2350, p.mhz + 25)); drawCurve(); });
+    $('#shiftDownBtn').addEventListener('click', () => { state.vfPoints.forEach(p => p.mhz = Math.max(700, p.mhz - 25)); drawCurve(); });
+    $('#resetCurveBtn').addEventListener('click', () => { state.vfPoints = state.vfStock.map(p => ({ ...p })); drawCurve(); showToast('Reset to stock'); });
+    $('#fanSilentBtn').addEventListener('click', () => { state.fanPoints = [{c:30,pct:0},{c:45,pct:25},{c:60,pct:40},{c:72,pct:55},{c:82,pct:75},{c:90,pct:95}]; drawCurve(); });
+    $('#fanBalancedBtn').addEventListener('click', () => { state.fanPoints = [{c:30,pct:0},{c:45,pct:35},{c:60,pct:50},{c:72,pct:70},{c:82,pct:90},{c:90,pct:100}]; drawCurve(); });
+    $('#fanPerfBtn').addEventListener('click', () => { state.fanPoints = [{c:30,pct:30},{c:45,pct:50},{c:60,pct:70},{c:72,pct:85},{c:82,pct:100},{c:90,pct:100}]; drawCurve(); });
+
+    // ==================== 3. CATEGORIZED OSD & SENSORS STUDIO (DRAG & DROP) ====================
+    function renderOsdToolbarControls() {
+      $('#pollRateSelectWrap').innerHTML = renderCustomSelect('pollRate', [
+        { value: 250, label: '250 ms' }, { value: 500, label: '500 ms' },
+        { value: 1000, label: '1000 ms' }, { value: 2000, label: '2000 ms' }
+      ], state.pollMs, "setPollMs(__VAL__)", { sm: true, mono: true, alignRight: true });
+
+      $('#osdPosSelectWrap').innerHTML = renderCustomSelect('osdPos', [
+        { value: 'tl', label: 'Pos: Top Left' }, { value: 'tc', label: 'Pos: Top Center' },
+        { value: 'tr', label: 'Pos: Top Right' }, { value: 'bl', label: 'Pos: Bottom Left' },
+        { value: 'br', label: 'Pos: Bottom Right' }
+      ], state.osdPosPreset, "snapOsdPos(__VAL__)", { sm: true, alignRight: true });
+
+      $('#quickOsdThemeBar').innerHTML = `<span class="fs-12 text-mut" style="margin-right:2px;">OSD Theme:</span>` +
+        Object.entries(OSD_PALETTES).map(([k, p]) => `
+          <button class="filter-pill ${state.osd.palette === k ? 'active' : ''}" onclick="applyOsdPalette('${k}')">
+            <span class="osd-theme-dot" style="background:${p.dot};"></span>${p.name}
+          </button>
+        `).join('');
+    }
+    window.setPollMs = (ms) => { state.pollMs = Number(ms); renderOsdToolbarControls(); showToast(`Polling set to ${state.pollMs} ms`); };
+    window.snapOsdPos = (pos) => {
+      state.osdPosPreset = pos;
+      const vp = $('#osdViewport').getBoundingClientRect(), box = $('#osdPreviewBox').getBoundingClientRect();
+      const pad = 22;
+      const maxX = Math.max(pad, Math.round(vp.width - box.width - pad));
+      const maxY = Math.max(pad, Math.round(vp.height - box.height - pad));
+      state.osd.x = pos.endsWith('l') ? pad : pos.endsWith('c') ? Math.round(maxX / 2) : maxX;
+      state.osd.y = pos.startsWith('t') ? pad : maxY;
+      renderOsdToolbarControls(); renderStudioInspector(); renderOsdPreview();
+    };
+
+    function renderSensorTree() {
+      const container = $('#sensorTreeContainer');
+      const q = (state.sensorSearchQuery || '').trim().toLowerCase();
+      const activeCount = state.sensors.filter(s => s.inOsd).length;
+      $('#activeSensorCount').textContent = activeCount;
+      $('#sidebarOsdCount').textContent = activeCount;
+
+      let htmlOut = '';
+      state.sensorCategories.forEach(cat => {
+        if (state.sensorCatFilter !== 'all' && state.sensorCatFilter !== 'active' && state.sensorCatFilter !== cat.id) return;
+        const allCatSensors = state.sensors.filter(s => s.catId === cat.id);
+        const visibleSensors = allCatSensors.filter(s => {
+          if (state.sensorCatFilter === 'active' && !s.inOsd) return false;
+          if (q && !s.name.toLowerCase().includes(q) && !cat.title.toLowerCase().includes(q) && !cat.osdLabel.toLowerCase().includes(q) && !s.source.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        if (visibleSensors.length === 0) return;
+
+        const enabledInCat = allCatSensors.filter(s => s.inOsd).length;
+        const isOpen = q.length > 0 || state.sensorCatFilter !== 'all' ? true : !cat.collapsed;
+
+        htmlOut += `
+          <div class="cat-group">
+            <div class="cat-header" onclick="toggleCatCollapse('${cat.id}')">
+              <div class="row" style="gap:8px; min-width:0;">
+                <span class="cat-chevron ${isOpen ? 'open' : ''}">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 18 15 12 9 6"/></svg>
+                </span>
+                <span class="fw-600 fs-12">${cat.title}</span>
+                <span class="mini-tag acc">${cat.osdLabel}</span>
+              </div>
+              <div class="row" style="gap:10px; flex-shrink:0;" onclick="event.stopPropagation()">
+                <span class="mono fs-12 text-mut">${enabledInCat}/${allCatSensors.length}</span>
+                <button class="switch switch-sm ${enabledInCat > 0 ? 'on' : ''}" title="Toggle all ${cat.osdLabel} sensors in OSD" onclick="toggleCategoryOsd('${cat.id}')"></button>
+              </div>
+            </div>
+            <div class="cat-items ${isOpen ? '' : 'collapsed'}">
+              ${visibleSensors.map(s => {
+                const isSel = s.id === state.selectedSensorId;
+                const num = typeof s.val === 'number' ? s.val.toFixed(s.decimals || 0) : s.val;
+                const badges = [
+                  s.format !== 'text' ? `<span class="mini-tag acc">${s.format === 'both' ? 'graph' : s.format}</span>` : '',
+                  s.inTray ? `<span class="mini-tag">tray</span>` : '',
+                  (s.warn !== '' || s.crit !== '') ? `<span class="mini-tag">alert</span>` : ''
+                ].filter(Boolean).join('');
+                return `
+                  <div class="sensor-tree-row ${isSel ? 'active' : ''}" onclick="selectSensor('${s.id}')">
+                    <div class="row" style="gap:10px; min-width:0;">
+                      <button class="switch switch-sm ${s.inOsd ? 'on' : ''}" title="Show in OSD" onclick="event.stopPropagation(); toggleSensorOsd('${s.id}')"></button>
+                      <div style="min-width:0;">
+                        <div class="row" style="gap:6px;">
+                          <span class="fw-600 fs-12" style="${s.inOsd ? '' : 'color:var(--text-secondary);'}">${s.name}</span>
+                          <span class="mini-tag">${s.source}</span>
+                          ${badges}
+                        </div>
+                      </div>
+                    </div>
+                    <span class="mono fs-12" style="color:${s.inOsd ? 'var(--text-primary)' : 'var(--text-muted)'}; font-weight:${s.inOsd ? '600' : '400'}; flex-shrink:0;">${num}${s.unit ? ' ' + s.unit : ''}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = htmlOut || `<div style="padding:36px; text-align:center; color:var(--text-muted); font-size:13px;">No sensors match this filter.</div>`;
+    }
+
+    window.toggleCatCollapse = (catId) => {
+      const cat = state.sensorCategories.find(c => c.id === catId);
+      if (cat) { cat.collapsed = !cat.collapsed; renderSensorTree(); }
+    };
+    window.toggleCategoryOsd = (catId) => {
+      const catSensors = state.sensors.filter(s => s.catId === catId);
+      const anyOn = catSensors.some(s => s.inOsd);
+      catSensors.forEach(s => { s.inOsd = !anyOn; });
+      const cat = state.sensorCategories.find(c => c.id === catId);
+      renderSensorTree(); renderStudioInspector(); renderOsdPreview();
+      showToast(`${cat.osdLabel}: ${anyOn ? 'Hidden from OSD' : 'All sensors enabled'}`);
+    };
+    window.toggleSensorOsd = (id) => {
+      const s = state.sensors.find(x => x.id === id);
+      if (!s) return;
+      s.inOsd = !s.inOsd;
+      renderSensorTree(); renderStudioInspector(); renderOsdPreview();
+    };
+    window.selectSensor = (id, switchToSensorTab = true) => {
+      state.selectedSensorId = id;
+      if (switchToSensorTab && state.activeInspTab !== 'sensor') {
+        state.activeInspTab = 'sensor';
+        $$('[data-insptab]').forEach(b => b.classList.toggle('active', b.dataset.insptab === 'sensor'));
+      }
+      renderSensorTree(); renderStudioInspector();
+    };
+
+    $('#expandAllCatsBtn').addEventListener('click', () => { state.sensorCategories.forEach(c => c.collapsed = false); renderSensorTree(); });
+    $('#collapseAllCatsBtn').addEventListener('click', () => { state.sensorCategories.forEach(c => c.collapsed = true); renderSensorTree(); });
+    $('#sensorTreeSearch').addEventListener('input', (e) => { state.sensorSearchQuery = e.target.value; renderSensorTree(); });
+    $$('[data-catfilter]').forEach(btn => btn.addEventListener('click', () => {
+      state.sensorCatFilter = btn.dataset.catfilter;
+      $$('[data-catfilter]').forEach(b => b.classList.toggle('active', b === btn));
+      renderSensorTree();
+    }));
+
+    // Extended Sensor Library Modal
+    function renderSensorLibrary(q = '') {
+      const ql = q.toLowerCase();
+      const catName = (cid) => (state.sensorCategories.find(c => c.id === cid) || {}).osdLabel || cid;
+      $('#sensorLibraryList').innerHTML = EXTRA_SENSORS_LIBRARY.filter(c =>
+        c.name.toLowerCase().includes(ql) || c.source.toLowerCase().includes(ql) || catName(c.catId).toLowerCase().includes(ql)
+      ).map(c => {
+        const added = state.sensors.some(s => s.id === c.id);
+        return `
+          <div class="row-between" style="padding: 9px 4px; border-bottom: 1px solid var(--border-subtle);">
+            <div>
+              <div class="row" style="gap:6px;"><span class="fw-600 fs-12">${c.name}</span><span class="mini-tag acc">${catName(c.catId)}</span><span class="mini-tag">${c.source}</span></div>
+              <div class="mono" style="font-size:11px; color:var(--text-muted); margin-top:2px;">Live: ${c.val}${c.unit ? ' ' + c.unit : ''}</div>
+            </div>
+            <button class="btn btn-sm ${added ? '' : 'btn-primary'}" onclick="toggleLibrarySensor('${c.id}')">${added ? 'In list ✓' : '+ Add'}</button>
+          </div>
+        `;
+      }).join('') || `<div style="padding:24px; text-align:center; color:var(--text-muted);">No matching hardware sensors.</div>`;
+    }
+    window.toggleLibrarySensor = (id) => {
+      const idx = state.sensors.findIndex(s => s.id === id);
+      if (idx >= 0) {
+        state.sensors.splice(idx, 1);
+        showToast('Removed sensor from device tree');
+      } else {
+        const item = EXTRA_SENSORS_LIBRARY.find(x => x.id === id);
+        if (item) {
+          state.sensors.push({ ...item, inOsd: true });
+          const cat = state.sensorCategories.find(c => c.id === item.catId);
+          if (cat) cat.collapsed = false;
+          state.selectedSensorId = item.id;
+          showToast(`Added ${item.name} under ${cat ? cat.osdLabel : ''}`);
+        }
+      }
+      renderSensorLibrary($('#sensorLibrarySearch').value);
+      renderSensorTree(); renderStudioInspector(); renderOsdPreview();
+    };
+    $('#openAddSensorsBtn').addEventListener('click', () => { $('#sensorLibraryModal').classList.add('open'); $('#sensorLibrarySearch').value = ''; renderSensorLibrary(''); $('#sensorLibrarySearch').focus(); });
+    $('#closeSensorLibraryBtn').addEventListener('click', () => $('#sensorLibraryModal').classList.remove('open'));
+    $('#sensorLibraryModal').addEventListener('click', (e) => { if (e.target === $('#sensorLibraryModal')) $('#sensorLibraryModal').classList.remove('open'); });
+    $('#sensorLibrarySearch').addEventListener('input', (e) => renderSensorLibrary(e.target.value));
+
+    // Drag & Drop State for OSD Rows
+    let dragGroupId = null, dragChipId = null;
+    window.onGroupDragStart = (e, catId) => { dragGroupId = catId; dragChipId = null; e.dataTransfer.effectAllowed = 'move'; e.currentTarget.classList.add('dragging'); };
+    window.onGroupDragEnd = (e) => { dragGroupId = null; $$('.osd-row-card').forEach(el => el.classList.remove('dragging', 'drag-over')); };
+    window.onGroupDragOver = (e, catId) => { if (!dragGroupId || dragGroupId === catId) return; e.preventDefault(); e.currentTarget.classList.add('drag-over'); };
+    window.onGroupDragLeave = (e) => { e.currentTarget.classList.remove('drag-over'); };
+    window.onGroupDrop = (e, targetCatId) => {
+      e.preventDefault();
+      if (!dragGroupId || dragGroupId === targetCatId) return;
+      const fromIdx = state.sensorCategories.findIndex(c => c.id === dragGroupId);
+      const toIdx = state.sensorCategories.findIndex(c => c.id === targetCatId);
+      if (fromIdx < 0 || toIdx < 0) return;
+      const [moved] = state.sensorCategories.splice(fromIdx, 1);
+      state.sensorCategories.splice(toIdx, 0, moved);
+      dragGroupId = null;
+      renderSensorTree(); renderStudioInspector(); renderOsdPreview();
+    };
+
+    window.onChipDragStart = (e, sensorId) => { e.stopPropagation(); dragChipId = sensorId; dragGroupId = null; e.dataTransfer.effectAllowed = 'move'; e.currentTarget.classList.add('dragging'); };
+    window.onChipDragEnd = (e) => { e.stopPropagation(); dragChipId = null; $$('.osd-metric-chip').forEach(el => el.classList.remove('dragging', 'drag-over')); };
+    window.onChipDragOver = (e, targetId) => {
+      if (!dragChipId || dragChipId === targetId) return;
+      const s1 = state.sensors.find(x => x.id === dragChipId), s2 = state.sensors.find(x => x.id === targetId);
+      if (!s1 || !s2 || s1.catId !== s2.catId) return;
+      e.preventDefault(); e.stopPropagation();
+      e.currentTarget.classList.add('drag-over');
+    };
+    window.onChipDragLeave = (e) => { e.currentTarget.classList.remove('drag-over'); };
+    window.onChipDrop = (e, targetId) => {
+      e.preventDefault(); e.stopPropagation();
+      if (!dragChipId || dragChipId === targetId) return;
+      const a = state.sensors.findIndex(x => x.id === dragChipId);
+      const b = state.sensors.findIndex(x => x.id === targetId);
+      if (a < 0 || b < 0 || state.sensors[a].catId !== state.sensors[b].catId) return;
+      const [moved] = state.sensors.splice(a, 1);
+      const newTargetIdx = state.sensors.findIndex(x => x.id === targetId);
+      state.sensors.splice(a < b ? newTargetIdx + 1 : newTargetIdx, 0, moved);
+      dragChipId = null;
+      renderSensorTree(); renderStudioInspector(); renderOsdPreview();
+    };
+
+    const gripSvg = `<svg class="drag-grip" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg>`;
+
+    function renderStudioInspector() {
+      const body = $('#studioInspectorBody');
+      const o = state.osd;
+      $('#osdCoordTag').textContent = `${o.x}, ${o.y} px`;
+
+      if (state.activeInspTab === 'sensor') {
+        const s = state.sensors.find(x => x.id === state.selectedSensorId) || state.sensors[0];
+        const cat = state.sensorCategories.find(c => c.id === s.catId);
+        const num = typeof s.val === 'number' ? s.val.toFixed(s.decimals || 0) : s.val;
+        body.innerHTML = `
+          <div class="row-between" style="padding-bottom:10px; border-bottom:1px solid var(--border-subtle);">
+            <div>
+              <div class="fw-600" style="font-size:14px;">${s.name}</div>
+              <div class="fs-12 text-mut">${cat ? cat.title : ''} · ${s.source}</div>
+            </div>
+            <div class="row" style="gap:10px;">
+              <span class="mono fw-600 text-acc" style="font-size:14px;">${num}${s.unit ? ' ' + s.unit : ''}</span>
+              <button class="switch ${s.inOsd ? 'on' : ''}" title="Show in OSD" onclick="toggleSensorOsd('${s.id}')"></button>
+            </div>
+          </div>
+
+          <div class="grid-2" style="gap:10px;">
+            <div>
+              <label class="field-label">Short Prefix (Optional)</label>
+              <input class="input input-sm" value="${s.shortLabel || ''}" placeholder="None (value only)" oninput="updateSensor('shortLabel', this.value)" />
+            </div>
+            <div>
+              <label class="field-label">Display Format</label>
+              ${renderCustomSelect('sensFmt', [
+                { value: 'text', label: 'Text Only' },
+                { value: 'bar', label: 'Text + Meter Bar' },
+                { value: 'graph', label: 'Sparkline Only' },
+                { value: 'both', label: 'Text + Sparkline' }
+              ], s.format, "updateSensor('format', __VAL__)", { sm: true })}
+            </div>
+          </div>
+
+          <div class="grid-2" style="gap:10px;">
+            <div>
+              <label class="field-label">Decimals</label>
+              ${renderCustomSelect('sensDec', [
+                { value: 0, label: '0 (e.g. 61)' },
+                { value: 1, label: '1 (e.g. 61.0)' }
+              ], s.decimals, "updateSensor('decimals', Number(__VAL__))", { sm: true, mono: true })}
+            </div>
+            <div>
+              <label class="field-label">Metric Color</label>
+              ${renderColorPill(s.color, "updateSensor('color', this.value)")}
+            </div>
+          </div>
+
+          <div class="row-between">
+            <span class="fs-12 fw-600">Show Unit (${s.unit || 'none'})</span>
+            <button class="switch switch-sm ${s.showUnit ? 'on' : ''}" onclick="updateSensor('showUnit', !getSelSensor().showUnit)"></button>
+          </div>
+
+          <div class="insp-section">
+            <span class="section-kicker">Graph & Scale</span>
+            <div class="grid-2" style="gap:10px;">
+              <div><label class="field-label">Scale Min</label><input type="number" class="input input-sm mono" value="${s.min}" oninput="updateSensor('min', Number(this.value))" /></div>
+              <div><label class="field-label">Scale Max</label><input type="number" class="input input-sm mono" value="${s.max}" oninput="updateSensor('max', Number(this.value))" /></div>
+            </div>
+            <div class="grid-2" style="gap:10px; align-items:end;">
+              <div>
+                <label class="field-label">Sparkline Style</label>
+                ${renderCustomSelect('sensGStyle', [
+                  { value: 'line', label: 'Crisp Line' },
+                  { value: 'area', label: 'Filled Area' }
+                ], s.graphStyle, "updateSensor('graphStyle', __VAL__)", { sm: true })}
+              </div>
+              <div>
+                <div class="mon-label"><span>Width</span><span class="mono">${s.graphW}px</span></div>
+                <input type="range" min="48" max="140" step="4" value="${s.graphW}" oninput="updateSensor('graphW', Number(this.value))" />
+              </div>
+            </div>
+          </div>
+
+          <div class="insp-section">
+            <span class="section-kicker">Threshold Alerts & Tray</span>
+            <div class="grid-2" style="gap:10px;">
+              <div><label class="field-label">Warn (Amber)</label><input type="number" class="input input-sm mono" value="${s.warn}" placeholder="e.g. 75" oninput="updateSensor('warn', this.value)" /></div>
+              <div><label class="field-label">Critical (Red)</label><input type="number" class="input input-sm mono" value="${s.crit}" placeholder="e.g. 85" oninput="updateSensor('crit', this.value)" /></div>
+            </div>
+            <div class="row-between">
+              <span class="fs-12 fw-600">Pin readout to System Tray</span>
+              <button class="switch switch-sm ${s.inTray ? 'on' : ''}" onclick="updateSensor('inTray', !getSelSensor().inTray)"></button>
+            </div>
+          </div>
+        `;
+      } else if (state.activeInspTab === 'rows') {
+        const activeCats = state.sensorCategories.filter(c => state.sensors.some(s => s.catId === c.id && s.inOsd));
+        if (activeCats.length === 0) {
+          body.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-muted); font-size:13px;">Toggle at least one sensor on the left to organize your OSD rows.</div>`;
+          return;
+        }
+        body.innerHTML = `
+          <div class="fs-12 text-mut">Drag hardware group cards up/down or drag metric chips left/right to arrange your live OSD.</div>
+          ${activeCats.map(cat => {
+            const items = state.sensors.filter(s => s.catId === cat.id && s.inOsd);
+            return `
+              <div class="osd-row-card" draggable="true"
+                ondragstart="onGroupDragStart(event, '${cat.id}')"
+                ondragend="onGroupDragEnd(event)"
+                ondragover="onGroupDragOver(event, '${cat.id}')"
+                ondragleave="onGroupDragLeave(event)"
+                ondrop="onGroupDrop(event, '${cat.id}')">
+                <div class="row-between">
+                  <div class="row" style="gap:8px;">
+                    ${gripSvg}
+                    <input class="input input-sm mono fw-600" style="width:74px; padding:4px 8px;" value="${cat.osdLabel}" oninput="updateCat('${cat.id}', 'osdLabel', this.value)" title="OSD Group Prefix" />
+                    <span class="fs-12 text-mut">${items.length} active</span>
+                  </div>
+                  <span class="mini-tag">Drag to reorder</span>
+                </div>
+                <div class="row row-wrap" style="gap:6px;">
+                  ${items.map(s => `
+                    <span class="osd-metric-chip" draggable="true"
+                      ondragstart="onChipDragStart(event, '${s.id}')"
+                      ondragend="onChipDragEnd(event)"
+                      ondragover="onChipDragOver(event, '${s.id}')"
+                      ondragleave="onChipDragLeave(event)"
+                      ondrop="onChipDrop(event, '${s.id}')"
+                      onclick="selectSensor('${s.id}')">
+                      ${gripSvg}
+                      <span>${s.name.replace('GPU ', '').replace('CPU ', '')}</span>
+                    </span>
+                  `).join('')}
+                </div>
+                <div class="row-between" style="padding-top:6px; border-top:1px solid var(--border-subtle);">
+                  <div class="row" style="gap:7px;">
+                    <button class="switch switch-sm ${cat.inlineRow ? 'on' : ''}" onclick="updateCat('${cat.id}', 'inlineRow', !getCat('${cat.id}').inlineRow)"></button>
+                    <span class="fs-12 text-sec">Single inline row</span>
+                  </div>
+                  <div class="row" style="gap:7px;">
+                    <button class="switch switch-sm ${cat.dividerAfter ? 'on' : ''}" onclick="updateCat('${cat.id}', 'dividerAfter', !getCat('${cat.id}').dividerAfter)"></button>
+                    <span class="fs-12 text-sec">Divider below</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="segmented" style="width:100%; justify-content:space-between; margin-bottom:4px;">
+            <button class="seg-btn ${state.activeStyleSubTab==='layout'?'active':''}" style="flex:1;" onclick="setStyleSubTab('layout')">Box & Pos</button>
+            <button class="seg-btn ${state.activeStyleSubTab==='type'?'active':''}" style="flex:1;" onclick="setStyleSubTab('type')">Typography</button>
+            <button class="seg-btn ${state.activeStyleSubTab==='colors'?'active':''}" style="flex:1;" onclick="setStyleSubTab('colors')">Colors</button>
+          </div>
+          ${state.activeStyleSubTab === 'layout' ? `
+            <div class="grid-2" style="gap:10px;">
+              <div><label class="field-label">X Offset (px)</label><input type="number" class="input input-sm mono" value="${o.x}" oninput="updateOsd('x', Number(this.value))" /></div>
+              <div><label class="field-label">Y Offset (px)</label><input type="number" class="input input-sm mono" value="${o.y}" oninput="updateOsd('y', Number(this.value))" /></div>
+            </div>
+            <div>
+              <div class="mon-label"><span>Inner Padding</span><span class="mono">${o.padding} px</span></div>
+              <input type="range" min="4" max="18" value="${o.padding}" oninput="updateOsd('padding', Number(this.value))" />
+            </div>
+            <div>
+              <div class="mon-label"><span>Corner Radius</span><span class="mono">${o.radius} px</span></div>
+              <input type="range" min="0" max="14" value="${o.radius}" oninput="updateOsd('radius', Number(this.value))" />
+            </div>
+            <div>
+              <div class="mon-label"><span>Background Opacity</span><span class="mono">${o.opacity}%</span></div>
+              <input type="range" min="0" max="100" step="2" value="${o.opacity}" oninput="updateOsd('opacity', Number(this.value))" />
+            </div>
+            <div class="row-between divider-top">
+              <span class="fs-12 fw-600">Background Fill</span>
+              <button class="switch switch-sm ${o.fill ? 'on' : ''}" onclick="updateOsd('fill', !state.osd.fill)"></button>
+            </div>
+            <div class="row-between">
+              <span class="fs-12 fw-600">Subtle Border</span>
+              <button class="switch switch-sm ${o.border ? 'on' : ''}" onclick="updateOsd('border', !state.osd.border)"></button>
+            </div>
+          ` : state.activeStyleSubTab === 'type' ? `
+            <div>
+              <label class="field-label">Font Family</label>
+              ${renderCustomSelect('osdFont', [
+                { value: "'JetBrains Mono', monospace", label: 'JetBrains Mono' },
+                { value: "-apple-system, BlinkMacSystemFont, sans-serif", label: 'System UI Sans' },
+                { value: "Consolas, monospace", label: 'Consolas' }
+              ], o.font, "updateOsd('font', __VAL__)", { sm: true })}
+            </div>
+            <div>
+              <div class="mon-label"><span>Font Size</span><span class="mono">${o.fontSize} px</span></div>
+              <input type="range" min="10" max="20" value="${o.fontSize}" oninput="updateOsd('fontSize', Number(this.value))" />
+            </div>
+            <div>
+              <div class="mon-label"><span>Line Spacing</span><span class="mono">${o.lineGap} px</span></div>
+              <input type="range" min="0" max="10" value="${o.lineGap}" oninput="updateOsd('lineGap', Number(this.value))" />
+            </div>
+            <div class="row-between divider-top">
+              <span class="fs-12 fw-600">Drop Shadow</span>
+              <button class="switch switch-sm ${o.shadow ? 'on' : ''}" onclick="updateOsd('shadow', !state.osd.shadow)"></button>
+            </div>
+            <div class="row-between">
+              <div><div class="fs-12 fw-600">Text Outline</div><div class="field-help">Crisp readability on bright sky without fill</div></div>
+              <button class="switch switch-sm ${o.outline ? 'on' : ''}" onclick="updateOsd('outline', !state.osd.outline)"></button>
+            </div>
+          ` : `
+            <div>
+              <label class="field-label">OSD Theme Preset</label>
+              <div class="row row-wrap" style="gap:6px;">
+                ${Object.entries(OSD_PALETTES).map(([k, p]) => `
+                  <button class="filter-pill ${o.palette===k?'active':''}" onclick="applyOsdPalette('${k}')"><span class="osd-theme-dot" style="background:${p.dot};"></span>${p.name}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="grid-2 divider-top" style="gap:10px;">
+              <div><label class="field-label">Group Label</label>${renderColorPill(o.colGroup, "updateOsd('colGroup', this.value)")}</div>
+              <div><label class="field-label">Values</label>${renderColorPill(o.colVal, "updateOsd('colVal', this.value)")}</div>
+              <div><label class="field-label">FPS Accent</label>${renderColorPill(o.colFps, "updateOsd('colFps', this.value)")}</div>
+              <div><label class="field-label">Backdrop</label>${renderColorPill(o.bgHex, "updateOsd('bgHex', this.value)")}</div>
+            </div>
+          `}
+        `;
+      }
+    }
+
+    window.getSelSensor = () => state.sensors.find(x => x.id === state.selectedSensorId);
+    window.getCat = (id) => state.sensorCategories.find(x => x.id === id);
+    window.updateSensor = (key, val) => {
+      const s = getSelSensor();
+      if (!s) return;
+      s[key] = val;
+      renderSensorTree(); renderStudioInspector(); renderOsdPreview();
+    };
+    window.updateCat = (catId, key, val) => {
+      const c = getCat(catId);
+      if (!c) return;
+      c[key] = val;
+      renderSensorTree(); renderStudioInspector(); renderOsdPreview();
+    };
+    window.setStyleSubTab = (sub) => { state.activeStyleSubTab = sub; renderStudioInspector(); };
+    window.updateOsd = (key, val) => { state.osd[key] = val; renderStudioInspector(); renderOsdPreview(); };
+    window.applyOsdPalette = (k) => {
+      const p = OSD_PALETTES[k];
+      state.osd.palette = k; state.osd.colGroup = p.group; state.osd.colVal = p.val; state.osd.colFps = p.fps; state.osd.bgHex = p.bg;
+      renderOsdToolbarControls(); renderStudioInspector(); renderOsdPreview(); showToast(`OSD theme: ${p.name}`);
+    };
+    $$('[data-insptab]').forEach(btn => btn.addEventListener('click', () => {
+      state.activeInspTab = btn.dataset.insptab;
+      $$('[data-insptab]').forEach(b => b.classList.toggle('active', b === btn));
+      renderStudioInspector();
+    }));
+
+    function makeSparklineSvg(color, width, filled) {
+      const pts = state.frametimeHistory;
+      const h = 14, max = 10, min = 5.5;
+      const coords = pts.map((v, i) => `${((i / (pts.length - 1)) * width).toFixed(1)},${(h - ((v - min) / (max - min)) * (h - 2) - 1).toFixed(1)}`);
+      const fillPath = filled ? `<polygon points="0,${h} ${coords.join(' ')} ${width},${h}" fill="${color}" fill-opacity="0.22" />` : '';
+      return `<svg width="${width}" height="${h}" style="vertical-align:middle; margin-left:6px; overflow:visible;">${fillPath}<polyline fill="none" stroke="${color}" stroke-width="1.5" points="${coords.join(' ')}" /></svg>`;
+    }
+
+    function renderOsdPreview() {
+      const box = $('#osdPreviewBox'), o = state.osd;
+      box.style.left = `${o.x}px`; box.style.top = `${o.y}px`;
+      box.style.fontFamily = o.font;
+      box.style.fontSize = `${o.fontSize}px`;
+      box.style.padding = `${o.padding}px ${o.padding + 3}px`;
+      box.style.borderRadius = `${o.radius}px`;
+      box.style.background = o.fill ? hexToRgba(o.bgHex, (o.opacity / 100).toFixed(2)) : 'transparent';
+      box.style.border = (o.fill && o.border) ? '1px solid rgba(255,255,255,0.12)' : 'none';
+      box.style.textShadow = o.outline
+        ? '-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000'
+        : (o.shadow ? '0 1px 3px rgba(0,0,0,0.95)' : 'none');
+
+      const valHtml = (s) => {
+        const num = typeof s.val === 'number' ? s.val.toFixed(s.decimals || 0) : s.val;
+        let col = s.id === 'fps' ? o.colFps : o.colVal;
+        if (s.crit !== '' && Number(s.val) >= Number(s.crit)) col = '#F87171';
+        else if (s.warn !== '' && Number(s.val) >= Number(s.warn)) col = '#FBBF24';
+        const pref = s.shortLabel ? `<span style="color:rgba(255,255,255,0.65); margin-right:3px;">${s.shortLabel}</span>` : '';
+        const bar = s.format === 'bar' ? `<span style="display:inline-block; width:34px; height:5px; background:rgba(255,255,255,0.2); border-radius:99px; vertical-align:middle; margin-left:5px;"><span style="display:block; width:${Math.min(100, Math.round((Number(s.val)/Math.max(1,s.max))*100))}%; height:100%; background:${s.color}; border-radius:99px;"></span></span>` : '';
+        const grf = (s.format === 'graph' || s.format === 'both' || (state.osdLayout === 'benchmark' && s.id === 'fps')) ? makeSparklineSvg(s.color, s.graphW || 72, s.graphStyle === 'area') : '';
+        const txt = s.format === 'graph' ? '' : `${pref}<span style="color:${col}; font-weight:600;">${num}${s.showUnit && s.unit ? ' ' + s.unit : ''}</span>`;
+        return `<span class="osd-click-item" onmousedown="event.stopPropagation()" onclick="selectSensor('${s.id}')" title="Click to edit ${s.name}">${txt}${bar}${grf}</span>`;
+      };
+
+      if (state.osdLayout === 'minimal') {
+        const fps = state.sensors.find(s => s.id === 'fps');
+        box.innerHTML = `<span class="osd-click-item" onmousedown="event.stopPropagation()" onclick="selectSensor('fps')" style="color:${o.colFps}; font-weight:700; font-size:1.25em;">${fps ? fps.val : 141} FPS</span>`;
+        return;
+      }
+
+      const activeCats = state.sensorCategories
+        .map(cat => ({ cat, items: state.sensors.filter(s => s.catId === cat.id && s.inOsd) }))
+        .filter(g => g.items.length > 0);
+
+      if (activeCats.length === 0) {
+        box.innerHTML = '<span style="color:#94A3B8">Toggle any sensor below to preview</span>';
+        return;
+      }
+
+      if (state.osdLayout === 'horizontal') {
+        box.innerHTML = activeCats.map(g =>
+          `<span style="margin-right:14px;"><span style="color:${o.colGroup}; font-weight:700; margin-right:5px;">${g.cat.osdLabel}</span>${g.items.map(valHtml).join('&nbsp;&nbsp;')}</span>`
+        ).join('');
+        return;
+      }
+
+      let htmlOut = '';
+      activeCats.forEach((g, idx) => {
+        if (g.cat.inlineRow) {
+          htmlOut += `<div style="margin-bottom:${o.lineGap}px;"><span style="color:${o.colGroup}; font-weight:700; display:inline-block; min-width:50px;">${g.cat.osdLabel}</span>${g.items.map(valHtml).join('&nbsp;&nbsp;')}</div>`;
+        } else {
+          htmlOut += `<div style="margin-bottom:${o.lineGap}px;"><div style="color:${o.colGroup}; font-weight:700; font-size:0.88em; opacity:0.9;">${g.cat.osdLabel}</div>${g.items.map(i => `<div style="padding-left:8px; margin-top:1px;"><span style="color:rgba(255,255,255,0.65); display:inline-block; min-width:74px;">${i.shortLabel || i.name.replace('GPU ', '').replace('CPU ', '')}</span>${valHtml(i)}</div>`).join('')}</div>`;
+        }
+        if (g.cat.dividerAfter && idx < activeCats.length - 1) {
+          htmlOut += `<div style="height:1px; background:rgba(255,255,255,0.16); margin:${o.lineGap + 3}px 0;"></div>`;
+        }
+      });
+      box.innerHTML = htmlOut;
+    }
+
+    $$('[data-osdlayout]').forEach(btn => btn.addEventListener('click', () => {
+      state.osdLayout = btn.dataset.osdlayout;
+      $$('[data-osdlayout]').forEach(b => b.classList.toggle('active', b === btn));
+      renderOsdPreview();
+    }));
+    $$('[data-scene]').forEach(btn => btn.addEventListener('click', () => {
+      state.osdScene = btn.dataset.scene;
+      $$('[data-scene]').forEach(b => b.classList.toggle('active', b === btn));
+      $('#osdViewport').className = `osd-viewport ${state.osdScene}`;
+    }));
+
+    let dragOsd = null;
+    $('#osdPreviewBox').addEventListener('mousedown', (e) => { dragOsd = { sx: e.clientX, sy: e.clientY, ox: state.osd.x, oy: state.osd.y }; });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragOsd) return;
+      const vp = $('#osdViewport').getBoundingClientRect();
+      state.osd.x = Math.max(8, Math.min(Math.round(vp.width - 120), dragOsd.ox + (e.clientX - dragOsd.sx)));
+      state.osd.y = Math.max(8, Math.min(Math.round(vp.height - 40), dragOsd.oy + (e.clientY - dragOsd.sy)));
+      renderStudioInspector(); renderOsdPreview();
+    });
+    window.addEventListener('mouseup', () => { dragOsd = null; });
+
+    // ==================== 4. PROGRAMS ====================
+    function renderPrograms() {
+      const q = ($('#progSearchInput').value || '').toLowerCase(), typeF = state.progTypeFilter;
+      $('#progTypeFilterWrap').innerHTML = renderCustomSelect('progType', [{value:'all',label:'All categories'},{value:'Game',label:'Games'},{value:'GPU App',label:'Hardware-accelerated apps'}], state.progTypeFilter, "setProgTypeFilter(__VAL__)");
+      const allowedCount = state.programs.filter(p => !p.excluded).length, excludedCount = state.programs.filter(p => p.excluded).length;
+      $('#cntAll').textContent = state.programs.length; $('#cntAllowed').textContent = allowedCount; $('#cntExcluded').textContent = excludedCount; $('#sidebarExclCount').textContent = excludedCount;
+      const rows = state.programs.filter(p => {
+        if (state.progTab === 'allowed' && p.excluded) return false;
+        if (state.progTab === 'excluded' && !p.excluded) return false;
+        if (typeF !== 'all' && p.type !== typeF) return false;
+        if (q && !p.name.toLowerCase().includes(q) && !p.exe.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      $('#programsCountTitle').textContent = `${rows.length}/${state.programs.length} Programs`;
+      $('#programsListContainer').innerHTML = rows.map(p => `
+        <div class="prog-row">
+          <div class="row" style="gap:14px; min-width:0;">
+            <div class="prog-icon-wrap" style="background:${p.iconBg};">${appIconSvg(p.iconKey)}${p.excluded ? '<span class="prog-excl-badge">−</span>' : ''}</div>
+            <div style="min-width:0;">
+              <div class="row" style="gap:8px;"><span class="fw-600">${p.name}</span><span class="count-pill">${p.type}</span></div>
+              <div class="mono" style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">${p.exe}</div>
+            </div>
+          </div>
+          <div class="row" style="gap:14px; flex-shrink:0;">
+            <span class="mono fs-12 text-sec">${p.fpsCap > 0 ? `${p.fpsCap} FPS cap` : 'Global cap'}</span>
+            <span class="status-pill ${p.excluded ? 'red' : 'green'}"><span class="dot" style="background:${p.excluded ? 'var(--danger-text)' : 'var(--success-dot)'};"></span>${p.excluded ? 'Excluded' : 'OSD active'}</span>
+            <button class="btn btn-sm" onclick="toggleProgram(${p.id})">${p.excluded ? 'Allow' : 'Exclude'}</button>
+          </div>
+        </div>
+      `).join('') || `<div style="padding:28px; text-align:center; color:var(--text-muted);">No matching programs found.</div>`;
+    }
+    window.toggleProgram = (id) => { const p = state.programs.find(x => x.id === id); p.excluded = !p.excluded; renderPrograms(); showToast(`${p.name}: ${p.excluded ? 'Excluded' : 'Allowed'}`); };
+    $$('[data-progfilter]').forEach(btn => btn.addEventListener('click', () => { state.progTab = btn.dataset.progfilter; $$('[data-progfilter]').forEach(b => b.classList.toggle('active', b === btn)); renderPrograms(); }));
+    $('#progSearchInput').addEventListener('input', renderPrograms);
+    window.setProgTypeFilter = (v) => { state.progTypeFilter = v; renderPrograms(); };
+    $('#autoExcludeBtn').addEventListener('click', () => { state.programs.forEach(p => { if (p.type === 'GPU App') p.excluded = true; }); renderPrograms(); showToast('Excluded all hardware-accelerated non-game apps'); });
+    $('#addProgramBtn').addEventListener('click', () => { state.programs.unshift({ id: Date.now(), name: 'Custom GPU App', exe: 'custom_app.exe', type: 'GPU App', excluded: true, fpsCap: 0, iconBg: 'linear-gradient(135deg,#334155,#64748B)', iconKey: 'custom' }); renderPrograms(); showToast('Added custom_app.exe'); });
+
+    // ==================== 5. PRO SETTINGS & UPDATES ====================
+    const settingsMeta = {
+      general: { title: 'General', sub: 'Startup behavior, tray preferences, single-instance guard, and telemetry units.' },
+      autoprofiles: { title: 'Auto-profiles', sub: 'Automatically switch GPU tuning profiles between desktop (2D) and gaming (3D) workloads.' },
+      safety: { title: 'GPU & Safety', sub: 'Voltage control unlock, crash-recovery watchdog, safe-boot bypass, and diagnostics.' },
+      fan: { title: 'Fan Control', sub: 'Temperature hysteresis, polling cadence, and Zero-RPM override.' },
+      capture: { title: 'Overlay & Capture', sub: 'DirectComposition overlay flags, PresentMon CSV benchmarks, and lossless screenshots.' },
+      hotkeys: { title: 'Hotkeys', sub: 'Click any shortcut to record a new global key combination.' },
+      appearance: { title: 'Themes & Appearance', sub: 'Pick a curated console theme with live preview.' },
+      updates: { title: 'Updates', sub: 'Manage automatic update checks, release channels, and install new Aether versions.' },
+      backup: { title: 'Backup and transfer', sub: 'Export or import all tuning profiles, curves, sensor rules, and app exclusions.' },
+      about: { title: 'About Aether', sub: 'Version, architecture stack, open-source credits, and MIT license.' }
+    };
+    function switchHtml(id, isOn, onclickCode) {
+      return `<div class="switch-wrap"><button id="${id}" class="switch ${isOn ? 'on' : ''}" onclick="${onclickCode}"></button><span class="switch-state">${isOn ? 'On' : 'Off'}</span></div>`;
+    }
+    window.toggleStateFlag = (key, tab, msgOn, msgOff) => { state[key] = !state[key]; if (key === 'voltageUnlocked') syncTuneReadouts(); renderSettingsTab(tab); showToast(state[key] ? msgOn : msgOff); };
+    window.setSettingVal = (key, val, tab, msg) => { state[key] = val; renderSettingsTab(tab); if (msg) showToast(msg); };
+
+    window.checkForUpdatesNow = () => {
+      state.updateStatus = 'checking';
+      renderSettingsTab('updates');
+      setTimeout(() => {
+        state.updateStatus = 'available';
+        renderSettingsTab('updates');
+        showToast('New release v0.2.0 available');
+      }, 900);
+    };
+    window.startUpdateDownload = () => {
+      state.updateStatus = 'downloading';
+      state.updateProgress = 12;
+      renderSettingsTab('updates');
+      const iv = setInterval(() => {
+        state.updateProgress = Math.min(100, state.updateProgress + 22);
+        renderSettingsTab('updates');
+        if (state.updateProgress >= 100) {
+          clearInterval(iv);
+          state.updateStatus = 'ready';
+          renderSettingsTab('updates');
+          showToast('Aether v0.2.0 downloaded — ready to restart');
+        }
+      }, 280);
+    };
+
+    function renderSettingsTab(tab) {
+      state.activeSettingsTab = tab;
+      $$('.settings-subnav-item').forEach(b => b.classList.toggle('active', b.dataset.stab === tab));
+      $('#settingsBreadcrumb').textContent = settingsMeta[tab].title;
+      $('#settingsSubtitle').textContent = settingsMeta[tab].sub;
+      const el = $('#settingsContent');
+
+      if (tab === 'appearance') {
+        el.innerHTML = `
+          <div class="card card-pad stack">
+            <div class="row-between"><span class="section-kicker">Curated Console Themes</span><span class="fs-12 text-mut">6 built-in themes</span></div>
+            <div class="grid-3">
+              ${THEMES.map(t => `
+                <button class="theme-card ${state.theme === t.id ? 'active' : ''}" onclick="setTheme('${t.id}')">
+                  <div class="theme-swatch" style="background:${t.frame};">
+                    <div style="width:28%; height:100%; background:${t.frame}; padding:6px 5px; display:flex; flex-direction:column; gap:4px;">
+                      <div style="height:5px; width:75%; border-radius:2px; background:${t.accent};"></div>
+                      <div style="height:4px; width:60%; border-radius:2px; background:rgba(148,163,184,0.35);"></div>
+                    </div>
+                    <div style="flex:1; background:${t.canvas}; border-top-left-radius:6px; padding:6px; display:flex; flex-direction:column; gap:5px;">
+                      <div style="height:14px; border-radius:4px; background:${t.card}; border:1px solid rgba(128,128,128,0.16);"></div>
+                      <div style="flex:1; border-radius:4px; background:${t.card}; border:1px solid rgba(128,128,128,0.16); display:flex; align-items:flex-end; padding:4px;">
+                        <div style="height:4px; width:55%; border-radius:99px; background:${t.accent};"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div><div class="fw-600 fs-12" style="color:var(--text-primary);">${t.name}</div><div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${t.desc}</div></div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (tab === 'updates') {
+        el.innerHTML = `
+          <div class="update-banner">
+            <div class="row-between row-wrap">
+              <div class="row" style="gap:10px;">
+                <span class="status-pill" style="background:var(--accent-solid); color:#fff;">New Release</span>
+                <span class="fw-600" style="font-size:15px;">Aether v0.2.0</span>
+                <span class="mono fs-12 text-mut">6.4 MB · Signed · 2 days ago</span>
+              </div>
+              <span class="mono fs-12 text-mut">Current: v0.1.0</span>
+            </div>
+            <div class="fs-12 text-sec" style="line-height:1.55;">
+              • Added AMD RDNA 4 ADLX voltage curve support & Linux Wayland layer-shell overlay.<br/>
+              • Reduced PresentMon ETW telemetry CPU overhead by 38% during 240+ FPS sessions.<br/>
+              • Fixed Chromium/Electron child-process detection for Discord & VS Code auto-exclusion.
+            </div>
+            ${state.updateStatus === 'downloading' ? `
+              <div>
+                <div class="mon-label"><span>Downloading Aether-0.2.0-x64.exe...</span><span class="mono">${state.updateProgress}%</span></div>
+                <div class="prog-track"><div class="prog-fill" style="width:${state.updateProgress}%;"></div></div>
+              </div>
+            ` : `
+              <div class="row" style="gap:8px;">
+                ${state.updateStatus === 'ready'
+                  ? `<button class="btn btn-primary" onclick="showToast('Restarting to apply v0.2.0...')">Restart & Install v0.2.0</button>`
+                  : `<button class="btn btn-primary" onclick="startUpdateDownload()">Download & Install</button>`}
+                <button class="btn" onclick="showToast('Opened GitHub release notes')">Release Notes</button>
+              </div>
+            `}
+          </div>
+
+          <div class="card card-pad stack">
+            <div class="row-between">
+              <span class="section-kicker">Auto-Update Preferences</span>
+              <button class="btn btn-sm" onclick="checkForUpdatesNow()">${state.updateStatus === 'checking' ? 'Checking...' : 'Check for updates'}</button>
+            </div>
+            <div class="row-between"><div><div class="fw-600">Automatically check for updates</div><div class="field-help">Checks GitHub Releases silently on startup and once every 24 hours.</div></div>${switchHtml('swAutoUpd', state.autoUpdateCheck, "toggleStateFlag('autoUpdateCheck','updates','Auto-update check enabled','Auto-update check disabled')")}</div>
+            <div class="row-between divider-top"><div><div class="fw-600">Download updates in background</div><div class="field-help">Stage verified installers automatically and apply on next restart.</div></div>${switchHtml('swBgUpd', state.autoDownloadUpdate, "toggleStateFlag('autoDownloadUpdate','updates','Background downloads enabled','Background downloads disabled')")}</div>
+            <div class="row-between divider-top">
+              <div><div class="fw-600">Release channel</div><div class="field-help">Stable is recommended for daily gaming; Beta includes early hardware drivers.</div></div>
+              <div style="width:150px;">${renderCustomSelect('updChan', [{value:'stable',label:'Stable'},{value:'beta',label:'Beta / Nightly'}], state.updateChannel, "setSettingVal('updateChannel', __VAL__, 'updates', 'Update channel updated')", { alignRight: true })}</div>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'general') {
+        el.innerHTML = `
+          <div class="card card-pad stack">
+            <span class="section-kicker">Startup & Window Behavior</span>
+            <div class="row-between"><div><div class="fw-600">Start with system</div><div class="field-help">Launch the background daemon automatically on OS login.</div></div>${switchHtml('swStartOs', state.startWithOs, "toggleStateFlag('startWithOs','general','Start with system enabled','Start with system disabled')")}</div>
+            <div class="row-between divider-top"><div><div class="fw-600">Start minimized to system tray</div><div class="field-help">Keep the console closed while tuning profiles and the overlay stay active.</div></div>${switchHtml('swStartMin', state.startMinimized, "toggleStateFlag('startMinimized','general','Start minimized enabled','Start minimized disabled')")}</div>
+            <div class="row-between divider-top"><div><div class="fw-600">Close button minimizes to tray</div><div class="field-help">Keep hardware monitoring and OSD running when closing the window.</div></div>${switchHtml('swCloseTray', state.closeToTray, "toggleStateFlag('closeToTray','general','Close-to-tray enabled','Close-to-tray disabled')")}</div>
+            <div class="row-between divider-top"><div><div class="fw-600">Auto-exclude hardware-accelerated apps</div><div class="field-help">Prevent the overlay from attaching to browsers, Electron apps, and media players.</div></div>${switchHtml('swAutoExcl', state.autoExcludeHw, "toggleStateFlag('autoExcludeHw','general','Auto-exclusion enabled','Auto-exclusion disabled')")}</div>
+          </div>
+          <div class="card card-pad stack-sm">
+            <span class="section-kicker">Telemetry & Units</span>
+            <div class="grid-2">
+              <div><label class="field-label">Temperature unit</label>${renderCustomSelect('setTempUnit', [{value:'C',label:'Celsius (°C)'},{value:'F',label:'Fahrenheit (°F)'}], state.tempUnit, "setSettingVal('tempUnit', __VAL__, 'general', 'Temperature unit updated')")}</div>
+              <div><label class="field-label">Hardware polling interval</label>${renderCustomSelect('setPollMs', [{value:250,label:'250 ms'},{value:500,label:'500 ms'},{value:1000,label:'1000 ms'},{value:2000,label:'2000 ms'}], state.pollMs, "setPollMs(__VAL__); renderSettingsTab('general')", { mono: true })}</div>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'autoprofiles') {
+        el.innerHTML = `
+          <div class="card card-pad stack">
+            <span class="section-kicker">Workload Profile Switching</span>
+            <div class="grid-2">
+              <div><label class="field-label">2D Desktop profile</label>${renderCustomSelect('prof2d', [{value:1,label:'Slot 1 — Stock'},{value:3,label:'Slot 3 — Quiet Undervolt'}], 1, "showToast('2D profile updated')")}<div class="field-help">Applied when no allowed 3D game is active.</div></div>
+              <div><label class="field-label">3D Gaming profile</label>${renderCustomSelect('prof3d', [{value:2,label:'Slot 2 — Balanced OC'},{value:3,label:'Slot 3 — Quiet Undervolt'},{value:4,label:'Slot 4 — Competitive'},{value:5,label:'Slot 5 — Max Performance'}], 3, "showToast('3D profile updated')")}<div class="field-help">Applied automatically when an allowed game launches.</div></div>
+            </div>
+            <div class="row-between divider-top"><span class="fs-12 text-ok">Active · Currently matching 2D Desktop (Slot 1)</span><button class="btn btn-sm" onclick="showToast('Auto-profile detection verified')">Test detection</button></div>
+          </div>
+        `;
+      } else if (tab === 'safety') {
+        el.innerHTML = `
+          <div class="card card-pad stack">
+            <span class="section-kicker">Voltage Control</span>
+            <div class="row-between"><div><div class="fw-600">Unlock Core Voltage control</div><div class="field-help">Enables the Core Voltage Offset slider on the Tune screen.</div></div>${switchHtml('swVoltCtrl', state.voltageUnlocked, "toggleStateFlag('voltageUnlocked','safety','Core Voltage unlocked','Core Voltage locked')")}</div>
+            <div class="row-between divider-top"><div><div class="fw-600">Unlock voltage monitoring</div><div class="field-help">Read live GPU core voltage (mV) from NVAPI / ADLX.</div></div>${switchHtml('swVoltMon', state.voltageMonitor, "toggleStateFlag('voltageMonitor','safety','Voltage monitoring enabled','Voltage monitoring disabled')")}</div>
+          </div>
+          <div class="card card-pad stack">
+            <span class="section-kicker">Crash Watchdog & Diagnostics</span>
+            <div class="row-between"><div><div class="fw-600">Safe-boot sentinel</div><div class="field-help">Skips startup OC if the previous session crashed or if Left Ctrl is held during login.</div></div>${switchHtml('swWatchdog', state.watchdogEnabled, "toggleStateFlag('watchdogEnabled','safety','Safe-boot sentinel armed','Safe-boot sentinel disabled')")}</div>
+            <div class="grid-2 divider-top">
+              <div><label class="field-label">Auto-revert window (seconds)</label><input type="number" class="input mono" value="${state.revertSeconds}" min="5" max="60" /></div>
+              <div><label class="field-label">Diagnostic log level</label>${renderCustomSelect('logLvl', [{value:'info',label:'Info (Default)'},{value:'debug',label:'Debug (Verbose)'},{value:'trace',label:'Trace (NVAPI/ETW)'}], state.logLevel, "setSettingVal('logLevel', __VAL__, 'safety', 'Log level updated')")}</div>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'fan') {
+        el.innerHTML = `
+          <div class="card card-pad stack">
+            <span class="section-kicker">Custom Fan Curve Behavior</span>
+            <div class="grid-2">
+              <div><label class="field-label">Temperature hysteresis (°C)</label><input type="number" class="input mono" value="${state.fanHysteresis}" min="0" max="15" /></div>
+              <div><label class="field-label">Fan update period (ms)</label><input type="number" class="input mono" value="${state.fanUpdateMs}" step="250" min="500" max="10000" /></div>
+            </div>
+            <div class="row-between divider-top"><div><div class="fw-600">Override Zero-RPM fan stop</div><div class="field-help">Keep fans spinning at minimum speed even at idle temperatures.</div></div>${switchHtml('swZeroRpm', state.zeroRpmOverride, "toggleStateFlag('zeroRpmOverride','fan','Zero-RPM override enabled','Zero-RPM fan stop restored')")}</div>
+          </div>
+        `;
+      } else if (tab === 'capture') {
+        el.innerHTML = `
+          <div class="card card-pad stack">
+            <span class="section-kicker">Overlay Engine</span>
+            <div class="row-between"><div><div class="fw-600">Zero-injection DirectComposition overlay</div><div class="field-help">Click-through hardware-composited HUD with zero DLL injection (anti-cheat safe).</div></div>${switchHtml('swDcomp', state.dcompClickThrough, "toggleStateFlag('dcompClickThrough','capture','DirectComposition enabled','DirectComposition disabled')")}</div>
+            <div class="row-between divider-top"><div><div class="fw-600">Auto-hide OSD during screenshots</div><div class="field-help">Temporarily hides the telemetry overlay when capturing clean in-game screenshots.</div></div>${switchHtml('swHideOsd', state.hideOsdInShots, "toggleStateFlag('hideOsdInShots','capture','OSD hidden in screenshots','OSD included in screenshots')")}</div>
+          </div>
+          <div class="card card-pad stack-sm">
+            <span class="section-kicker">Benchmark & Screen Capture</span>
+            <div><label class="field-label">PresentMon CSV log directory</label><div class="row"><input type="text" class="input mono" value="${state.benchLogPath}" /><button class="btn" style="flex-shrink:0;" onclick="showToast('Opened benchmark folder')">Open</button></div></div>
+            <div class="grid-2" style="margin-top:4px;">
+              <div><label class="field-label">Screenshot folder</label><input type="text" class="input mono" value="${state.screenshotPath}" /></div>
+              <div><label class="field-label">Screenshot format</label>${renderCustomSelect('shotFmt', [{value:'png',label:'PNG (Lossless)'},{value:'webp',label:'WebP (Compact)'},{value:'jpg',label:'JPG (95%)'}], state.screenshotFormat, "setSettingVal('screenshotFormat', __VAL__, 'capture', 'Screenshot format updated')")}</div>
+            </div>
+          </div>
+        `;
+      } else if (tab === 'hotkeys') {
+        el.innerHTML = `<div class="card card-pad stack-sm"><span class="section-kicker">Global Shortcuts</span>${state.hotkeys.map(hk => `<div class="row-between" style="padding: 10px 0; border-bottom: 1px solid var(--border-subtle);"><div><div class="fw-600">${hk.label}</div><div class="field-help">${hk.desc}</div></div><button class="hotkey-btn mono ${state.recordingHotkeyId === hk.id ? 'recording' : ''}" onclick="startRecordHotkey('${hk.id}')">${state.recordingHotkeyId === hk.id ? 'Press keys...' : hk.combo}</button></div>`).join('')}</div>`;
+      } else if (tab === 'backup') {
+        el.innerHTML = `
+          <div class="card card-pad stack-sm">
+            <span class="section-kicker">Configuration Portability</span>
+            <p class="text-sec fs-12" style="margin:0;">Export your 5 tuning slots, V/F & fan curves, categorized OSD layout, and program exclusions to a single human-readable TOML bundle.</p>
+            <div class="row" style="margin-top:4px;"><button class="btn btn-primary" onclick="showToast('Exported aether-config.toml')">Export configuration</button><button class="btn" onclick="showToast('Select TOML file')">Import configuration</button></div>
+          </div>
+          <div class="card card-pad stack-sm">
+            <span class="section-kicker">Reset</span>
+            <div class="row-between">
+              <div><div class="fw-600">Reset all settings to factory defaults</div><div class="field-help">Restores default profiles, curves, and OSD layout without uninstalling.</div></div>
+              <button class="btn" style="color:var(--danger-text); border-color:rgba(248,113,113,0.35);" onclick="showToast('Factory defaults restored')">Reset defaults</button>
+            </div>
+          </div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div class="card card-pad stack">
+            <span class="section-kicker">Application</span>
+            <div class="row-between row-wrap">
+              <div class="row" style="gap:14px;">
+                <div class="brand-icon" style="width:46px; height:46px; border-radius:12px;">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                </div>
+                <div>
+                  <div style="font-size:18px; font-weight:700;">Aether</div>
+                  <div class="fs-12 text-sec">Single-binary GPU tuning, telemetry & zero-injection overlay</div>
+                  <div class="mono" style="font-size:11px; color:var(--text-muted); margin-top:3px;">Version 0.1.0 · Build x86_64-pc-windows-msvc · MIT License</div>
+                </div>
+              </div>
+              <button class="btn btn-sm" onclick="renderSettingsTab('updates')">Check updates</button>
+            </div>
+            <div class="row row-wrap divider-top" style="gap:6px;">
+              <span class="mini-tag acc">Rust 1.85</span>
+              <span class="mini-tag acc">Iced GPU UI</span>
+              <span class="mini-tag">DirectComposition</span>
+              <span class="mini-tag">NVAPI / ADLX</span>
+              <span class="mini-tag">PresentMon ETW</span>
+              <span class="mini-tag">PawnIO</span>
+            </div>
+          </div>
+
+          <div class="card card-pad stack-sm">
+            <span class="section-kicker">Open-Source Foundation</span>
+            <p class="text-sec fs-12" style="margin:0; line-height:1.55;">Built openly on MIT / Apache-2.0 hardware telemetry and GPU control foundations: <strong>LACT</strong> (Linux GPU control), <strong>Intel PresentMon</strong> (ETW frametime & latency), <strong>AMD ADLX</strong>, <strong>NVAPI</strong>, and <strong>PawnIO</strong>.</p>
+            <div class="row row-wrap" style="gap:8px; margin-top:4px;">
+              <button class="btn btn-sm" onclick="showToast('Opened GitHub repository')">GitHub Repository</button>
+              <button class="btn btn-sm" onclick="renderSettingsTab('updates')">Releases & Changelog</button>
+              <button class="btn btn-sm" onclick="openReportModal()">Report an Issue</button>
+              <button class="btn btn-sm" onclick="showToast('Viewing MIT License')">MIT License</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+    window.renderSettingsTab = renderSettingsTab;
+    window.startRecordHotkey = (id) => { state.recordingHotkeyId = id; renderSettingsTab('hotkeys'); };
+
+    window.addEventListener('keydown', (e) => {
+      if (state.recordingHotkeyId) {
+        if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
+        e.preventDefault();
+        const parts = [];
+        if (e.ctrlKey) parts.push('Ctrl'); if (e.shiftKey) parts.push('Shift'); if (e.altKey) parts.push('Alt');
+        parts.push(e.key.length === 1 ? e.key.toUpperCase() : e.key);
+        const hk = state.hotkeys.find(x => x.id === state.recordingHotkeyId);
+        if (hk) hk.combo = parts.join(' + ');
+        state.recordingHotkeyId = null; renderSettingsTab('hotkeys'); showToast(`Shortcut updated to ${hk.combo}`);
+        return;
+      }
+      if (e.key === 'Escape') { closeSearch(); closeReportModal(); $('#sensorLibraryModal').classList.remove('open'); closeAllSelects(); }
+    });
+    $$('.settings-subnav-item').forEach(btn => btn.addEventListener('click', () => renderSettingsTab(btn.dataset.stab)));
+
+    // QUICK SEARCH
+    const searchItems = [
+      { label: 'Tune — Clocks, Voltage & Profiles', view: 'tune' },
+      { label: 'Curves — Undervolt Assist & Freehand Editor', view: 'curves' },
+      { label: 'OSD & Sensors — Studio, Catalog & Styling', view: 'osd' },
+      { label: 'Programs — Exclude Chrome, Discord, VLC', view: 'programs' },
+      { label: 'Settings › Themes & Appearance (6 Themes)', view: 'settings', stab: 'appearance' },
+      { label: 'Settings › General', view: 'settings', stab: 'general' },
+      { label: 'Settings › GPU & Safety', view: 'settings', stab: 'safety' }
+    ];
+    function openSearch() { $('#searchModal').classList.add('open'); $('#quickSearchInput').value = ''; renderSearchResults(''); $('#quickSearchInput').focus(); }
+    function closeSearch() { $('#searchModal').classList.remove('open'); }
+    function renderSearchResults(q) {
+      const ql = q.toLowerCase();
+      $('#quickSearchResults').innerHTML = searchItems.filter(i => i.label.toLowerCase().includes(ql))
+        .map(i => `<button class="nav-item" onclick="jumpSearch('${i.view}', '${i.stab || ''}')">${i.label}</button>`).join('');
+    }
+    window.jumpSearch = (view, stab) => { closeSearch(); switchView(view); if (stab) renderSettingsTab(stab); };
+    $('#openSearchBtn').addEventListener('click', openSearch);
+    $('#closeSearchBtn').addEventListener('click', closeSearch);
+    $('#searchModal').addEventListener('click', (e) => { if (e.target === $('#searchModal')) closeSearch(); });
+    $('#quickSearchInput').addEventListener('input', (e) => renderSearchResults(e.target.value));
+
+    // LIVE TICK + ANIMATED FRAMETIME SPARKLINE
+    setInterval(() => {
+      const jitter = (b, r) => Math.round(b + (Math.random() - 0.5) * r);
+      const core = jitter(1749, 18), temp = jitter(61, 2), power = jitter(232, 10);
+      $('#liveCore').textContent = `${core}`;
+      $('#liveTemp').textContent = `${temp} °C`;
+      $('#livePowerFan').textContent = `${power} W · ${$('#sliderFan').value}%`;
+      const sTemp = state.sensors.find(s => s.id === 'gpu_temp');
+      const sClk = state.sensors.find(s => s.id === 'gpu_clock');
+      const sPwr = state.sensors.find(s => s.id === 'gpu_power');
+      if (sTemp) sTemp.val = temp;
+      if (sClk) sClk.val = core;
+      if (sPwr) sPwr.val = power;
+      state.frametimeHistory.push(Number((7.1 + (Math.random() - 0.5) * 1.1).toFixed(1)));
+      if (state.frametimeHistory.length > 18) state.frametimeHistory.shift();
+      if (state.activeView === 'osd') renderOsdPreview();
+    }, 1200);
+
+    // INIT
+    renderProfiles();
+    loadProfileToSliders(3);
+    renderOsdToolbarControls();
+    renderSensorTree();
+    renderStudioInspector();
+    renderPrograms();
+    renderOsdPreview();
+    renderSettingsTab('general');
+    window.addEventListener('resize', () => { if (state.activeView === 'curves') drawCurve(); });
+  </script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ameralreyahi.aether</id>
+  <name>Aether</name>
+  <summary>GPU tuning, curve editing, telemetry, and HUD overlay</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <description>
+    <p>Aether is an open-source, single-binary GPU tuning, curve editor, hardware telemetry, and game-only HUD overlay utility built in Rust and Iced.</p>
+  </description>
+  <url type="homepage">https://github.com/AmerAlreyahi/Aether</url>
+  <url type="bugtracker">https://github.com/AmerAlreyahi/Aether/issues</url>
+  <launchable type="desktop-id">aether.desktop</launchable>
+  <provides>
+    <binary>aether-desktop</binary>
+    <binary>aether-cli</binary>
+  </provides>
+</component>

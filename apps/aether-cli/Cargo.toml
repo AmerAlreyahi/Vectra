@@ -1,0 +1,27 @@
+[package]
+name = "aether-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "aether-cli"
+path = "src/main.rs"
+
+[dependencies]
+aether-core.workspace = true
+aether-hal-trait.workspace = true
+aether-engine.workspace = true
+clap.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+aether-hal-win-nvidia.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+aether-hal-linux.workspace = true
+
+[lints]
+workspace = true
