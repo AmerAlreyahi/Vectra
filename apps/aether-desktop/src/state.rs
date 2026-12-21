@@ -4,8 +4,8 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use aether_core::{
-    AetherConfig, ConsoleThemeId, FanCurve, FanDutyPct, FanMode, GpuTuningRequest, OsdPosition,
-    OverlayState, ProgramRule, TelemetrySnapshot, VfCurve,
+    AetherConfig, FanCurve, FanDutyPct, FanMode, GpuTuningRequest, OsdPosition, OverlayState,
+    ProgramRule, TelemetrySnapshot, VfCurve,
 };
 use aether_engine::{
     EngineBackendMode, EngineCmd, EngineEvent, EngineHandle, ProfileStore, discover_system_apps,
@@ -19,28 +19,7 @@ pub(crate) use crate::messages::{
     ProgramFilterTab, SettingsTab, ViewId,
 };
 pub(crate) use crate::sensors::{EXTRA_SENSORS, SensorEntry, default_sensors, make_sensor};
-
-pub(crate) fn theme_to_id(t: MatteThemeKind) -> ConsoleThemeId {
-    match t {
-        MatteThemeKind::Obsidian => ConsoleThemeId::Obsidian,
-        MatteThemeKind::CaLight => ConsoleThemeId::CaLight,
-        MatteThemeKind::Graphite => ConsoleThemeId::Graphite,
-        MatteThemeKind::Nordic => ConsoleThemeId::Nordic,
-        MatteThemeKind::Emerald => ConsoleThemeId::Emerald,
-        MatteThemeKind::Amber => ConsoleThemeId::Amber,
-    }
-}
-
-pub(crate) fn id_to_theme(id: ConsoleThemeId) -> MatteThemeKind {
-    match id {
-        ConsoleThemeId::Obsidian => MatteThemeKind::Obsidian,
-        ConsoleThemeId::CaLight => MatteThemeKind::CaLight,
-        ConsoleThemeId::Graphite => MatteThemeKind::Graphite,
-        ConsoleThemeId::Nordic => MatteThemeKind::Nordic,
-        ConsoleThemeId::Emerald => MatteThemeKind::Emerald,
-        ConsoleThemeId::Amber => MatteThemeKind::Amber,
-    }
-}
+pub(crate) use crate::state_helpers::{id_to_theme, percent_encode, theme_to_id};
 
 pub(crate) struct AetherApp {
     pub(crate) config: AetherConfig,
@@ -78,6 +57,7 @@ pub(crate) struct AetherApp {
     pub(crate) app_icons: HashMap<String, image::Handle>,
     // Settings
     pub(crate) settings_tab: SettingsTab,
+    pub(crate) factory_reset_confirm: bool,
     #[cfg(not(feature = "ms_store"))]
     pub(crate) update_status: String,
     #[cfg(not(feature = "ms_store"))]
@@ -223,6 +203,7 @@ impl AetherApp {
             new_program_name: String::new(),
             app_icons,
             settings_tab: SettingsTab::General,
+            factory_reset_confirm: false,
             #[cfg(not(feature = "ms_store"))]
             update_status: "Up to date (v0.1.0)".into(),
             #[cfg(not(feature = "ms_store"))]
@@ -605,6 +586,13 @@ impl AetherApp {
             },
             Message::FlattenFromPoint(idx) => self.vf_curve.flatten_from(idx),
             Message::ApplyActiveCurve => {
+                if self.is_read_only_gpu() {
+                    self.status_toast = Some(
+                        "Read-only display adapter: vendor GPU driver required to apply curve"
+                            .into(),
+                    );
+                    return;
+                }
                 if let Some(engine) = &self.engine {
                     match self.curve_tab {
                         CurveTab::Vf => {
@@ -855,12 +843,20 @@ impl AetherApp {
                 self.config.settings.auto_switch_2d_3d = !self.config.settings.auto_switch_2d_3d;
                 self.save_config_best_effort();
             }
+            Message::SetProfile2dSlot(slot) => {
+                self.config.settings.profile_2d_slot = slot.clamp(1, 5);
+                self.save_config_best_effort();
+            }
+            Message::SetProfile3dSlot(slot) => {
+                self.config.settings.profile_3d_slot = slot.clamp(1, 5);
+                self.save_config_best_effort();
+            }
             Message::SetLogLevel(lvl) => {
                 self.config.settings.log_level = lvl;
                 self.save_config_best_effort();
             }
             Message::SetFanHysteresis(v) => {
-                self.config.settings.fan_hysteresis_c = (v as f32).clamp(1.0, 8.0);
+                self.config.settings.fan_hysteresis_c = ((v as f32) * 0.5).clamp(1.0, 8.0);
                 self.save_config_best_effort();
             }
             Message::SetFanSlewRate(v) => {
@@ -877,12 +873,20 @@ impl AetherApp {
                 }
                 Err(e) => self.status_toast = Some(e.to_string()),
             },
+            Message::RequestFactoryReset => self.factory_reset_confirm = true,
+            Message::CancelFactoryReset => self.factory_reset_confirm = false,
             Message::FactoryReset => {
+                self.factory_reset_confirm = false;
                 self.config = AetherConfig::default();
                 self.theme = id_to_theme(self.config.settings.theme);
+                self.sensors = default_sensors();
+                self.vf_curve = VfCurve::default_reference();
+                self.fan_curve = FanCurve::balanced_default();
+                self.fan_mode_kind = 1;
+                self.save_config_best_effort();
                 self.sync_osd();
                 self.sync_programs();
-                self.status_toast = Some("Factory defaults restored".into());
+                self.status_toast = Some("Factory defaults restored and saved".into());
             }
             #[cfg(not(feature = "ms_store"))]
             Message::ToggleAutoUpdate => {
@@ -984,15 +988,4 @@ impl AetherApp {
             Message::SensorLibrarySearchChanged(q) => self.sensor_library_search = q,
         }
     }
-}
-
-fn percent_encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
 }

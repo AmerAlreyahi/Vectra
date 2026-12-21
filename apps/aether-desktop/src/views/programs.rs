@@ -2,8 +2,8 @@
 
 use aether_core::OverlayState;
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, matte_input, pill_tab,
-    rounded_dropdown, status_pill,
+    MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, divider, matte_input, pill_tab,
+    rounded_dropdown, section_kicker, status_pill,
 };
 use iced::border::Radius;
 use iced::widget::{column, container, image, row, text};
@@ -245,7 +245,25 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .align_x(Alignment::Center)
         .into()
     } else {
-        column(rows).spacing(12).width(Length::Fill).into()
+        let header_row: Element<'a, Message> = row![
+            container(section_kicker("Application", t)).width(Length::Fill),
+            container(section_kicker("FPS Cap", t)).width(Length::Fixed(86.0)),
+            container(section_kicker("Status", t)).width(Length::Fixed(96.0)),
+            container(section_kicker("Action", t)).width(Length::Fixed(64.0)),
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center)
+        .width(Length::Fill)
+        .into();
+
+        let mut list_items: Vec<Element<'a, Message>> = vec![header_row, divider(t)];
+        for (i, r) in rows.into_iter().enumerate() {
+            if i > 0 {
+                list_items.push(divider(t));
+            }
+            list_items.push(r);
+        }
+        column(list_items).spacing(10).width(Length::Fill).into()
     };
 
     column![

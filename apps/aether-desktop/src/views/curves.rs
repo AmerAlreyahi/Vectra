@@ -1,19 +1,19 @@
 //! Curves view: interactive iced `canvas::Program` for V/F and Fan curves.
 
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, pill_tab, seg_btn, segmented_bar,
-    subtle_card,
+    MONO_FONT, PaletteTokens, btn_primary, btn_primary_state, btn_secondary, card, pill_tab,
+    seg_btn, segmented_bar, subtle_card,
 };
 use iced::widget::canvas::{self, Action, Canvas, Event, Geometry, Path, Stroke};
 use iced::widget::{column, container, row, text};
-use iced::{Alignment, Element, Length, Point, Rectangle, Renderer, keyboard, mouse};
+use iced::{Alignment, Color, Element, Length, Point, Rectangle, Renderer, keyboard, mouse};
 
 use crate::state::{AetherApp, CurveDrawMode, CurveTab, Message};
 
-const PAD_L: f32 = 44.0;
+const PAD_L: f32 = 58.0;
 const PAD_R: f32 = 22.0;
-const PAD_T: f32 = 22.0;
-const PAD_B: f32 = 34.0;
+const PAD_T: f32 = 20.0;
+const PAD_B: f32 = 36.0;
 
 #[derive(Debug, Default)]
 struct CurveCanvasState {
@@ -179,7 +179,7 @@ impl canvas::Program<Message> for CurveCanvasProgram {
         renderer: &Renderer,
         _theme: &iced::Theme,
         bounds: Rectangle,
-        _cursor: mouse::Cursor,
+        cursor: mouse::Cursor,
     ) -> Vec<Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let plot_w = (bounds.width - PAD_L - PAD_R).max(10.0);
@@ -203,11 +203,43 @@ impl canvas::Program<Message> for CurveCanvasProgram {
                     .with_color(self.tokens.border_subtle)
                     .with_width(1.0),
             );
+
+            // Y-axis tick labels (top = max, bottom = min)
+            let y_val = match self.tab {
+                CurveTab::Vf => format!("{}", (2200.0 - frac * 1200.0).round() as i32),
+                CurveTab::Fan => format!("{}%", (100.0 - frac * 100.0).round() as i32),
+            };
+            frame.fill_text(canvas::Text {
+                content: y_val,
+                position: Point::new(8.0, y - 6.0),
+                color: self.tokens.text_muted,
+                size: 10.5.into(),
+                font: MONO_FONT,
+                ..Default::default()
+            });
+
+            // X-axis tick labels (left = min, right = max)
+            let x_val = match self.tab {
+                CurveTab::Vf => format!("{}", (700.0 + frac * 500.0).round() as i32),
+                CurveTab::Fan => format!("{}°", (20.0 + frac * 80.0).round() as i32),
+            };
+            frame.fill_text(canvas::Text {
+                content: x_val,
+                position: Point::new(x - 12.0, PAD_T + plot_h + 6.0),
+                color: self.tokens.text_muted,
+                size: 10.5.into(),
+                font: MONO_FONT,
+                ..Default::default()
+            });
         }
 
         let line_color = match self.tab {
             CurveTab::Vf => self.tokens.accent,
             CurveTab::Fan => self.tokens.success_dot,
+        };
+        let fill_color = Color {
+            a: 0.11,
+            ..line_color
         };
 
         if self.points.len() >= 2 {
@@ -221,6 +253,18 @@ impl canvas::Program<Message> for CurveCanvasProgram {
                     )
                 })
                 .collect();
+
+            // Subtle translucent area fill under curve
+            let baseline_y = PAD_T + plot_h;
+            let area = Path::new(|b| {
+                b.move_to(Point::new(mapped[0].x, baseline_y));
+                for &pt in &mapped {
+                    b.line_to(pt);
+                }
+                b.line_to(Point::new(mapped[mapped.len() - 1].x, baseline_y));
+                b.close();
+            });
+            frame.fill(&area, fill_color);
 
             let path = Path::new(|b| {
                 b.move_to(mapped[0]);
@@ -257,15 +301,69 @@ impl canvas::Program<Message> for CurveCanvasProgram {
             }
         }
 
+        // Hover / drag crosshair + live coordinate readout
+        if let Some(local) = cursor.position_in(bounds)
+            && local.x >= PAD_L
+            && local.x <= PAD_L + plot_w
+            && local.y >= PAD_T
+            && local.y <= PAD_T + plot_h
+        {
+            let cross = Stroke::default()
+                .with_color(Color {
+                    a: 0.25,
+                    ..self.tokens.text_secondary
+                })
+                .with_width(1.0);
+            frame.stroke(
+                &Path::line(
+                    Point::new(local.x, PAD_T),
+                    Point::new(local.x, PAD_T + plot_h),
+                ),
+                cross,
+            );
+            frame.stroke(
+                &Path::line(
+                    Point::new(PAD_L, local.y),
+                    Point::new(PAD_L + plot_w, local.y),
+                ),
+                cross,
+            );
+            let nx = ((local.x - PAD_L) / plot_w).clamp(0.0, 1.0);
+            let ny = (1.0 - (local.y - PAD_T) / plot_h).clamp(0.0, 1.0);
+            let readout = match self.tab {
+                CurveTab::Vf => format!(
+                    "{:.0} mV · {:.0} MHz",
+                    700.0 + nx * 500.0,
+                    1000.0 + ny * 1200.0
+                ),
+                CurveTab::Fan => format!("{:.0} °C · {:.0}%", 20.0 + nx * 80.0, ny * 100.0),
+            };
+            let badge_w = 132.0;
+            let bx = (PAD_L + plot_w - badge_w - 6.0).max(PAD_L + 6.0);
+            frame.fill_rectangle(
+                Point::new(bx, PAD_T + 4.0),
+                iced::Size::new(badge_w, 20.0),
+                self.tokens.bg_card,
+            );
+            frame.fill_text(canvas::Text {
+                content: readout,
+                position: Point::new(bx + 8.0, PAD_T + 8.0),
+                color: self.tokens.text_primary,
+                size: 10.5.into(),
+                font: MONO_FONT,
+                ..Default::default()
+            });
+        }
+
         let label = match self.tab {
-            CurveTab::Vf => "Voltage (700-1200 mV)  ·  Frequency (1000-2200 MHz)",
-            CurveTab::Fan => "Temperature (20-100 C)  ·  Fan Duty (0-100%)",
+            CurveTab::Vf => "X: Voltage (mV)  ·  Y: Core Frequency (MHz)",
+            CurveTab::Fan => "X: GPU Temperature (°C)  ·  Y: Fan Duty (%)",
         };
         frame.fill_text(canvas::Text {
             content: label.into(),
-            position: Point::new(PAD_L, bounds.height - 20.0),
+            position: Point::new(PAD_L, bounds.height - 15.0),
             color: self.tokens.text_muted,
-            size: 11.0.into(),
+            size: 10.5.into(),
             ..Default::default()
         });
 
@@ -381,13 +479,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .width(Length::Fill)
     .height(Length::Fixed(340.0));
 
-    let tips = subtle_card(
-        row![
+    let ro = app.is_read_only_gpu();
+    let tip_row = match app.curve_tab {
+        CurveTab::Vf => row![
             text("Drag  Move point")
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),
-            text("Assist Green  Shift curve")
+            text("Shift + Drag  Shift curve")
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),
@@ -399,8 +498,34 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),
+        ]
+        .spacing(12),
+        CurveTab::Fan => row![
+            text("Drag  Move fan node")
+                .size(11)
+                .font(MONO_FONT)
+                .color(t.text_secondary),
+            text("Scroll  +/-2% duty")
+                .size(11)
+                .font(MONO_FONT)
+                .color(t.text_secondary),
+            text("Hysteresis  Active in engine")
+                .size(11)
+                .font(MONO_FONT)
+                .color(t.text_secondary),
+        ]
+        .spacing(12),
+    };
+
+    let tips = subtle_card(
+        row![
+            tip_row,
             container(text("")).width(Length::Fill),
-            btn_primary("Apply Curve", Message::ApplyActiveCurve, t),
+            btn_primary_state(
+                if ro { "Read-only" } else { "Apply Curve" },
+                (!ro).then_some(Message::ApplyActiveCurve),
+                t,
+            ),
         ]
         .spacing(12)
         .align_y(Alignment::Center)

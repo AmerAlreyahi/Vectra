@@ -106,17 +106,35 @@ pub fn kpi_card<'a, M: 'a>(
         .into()
     };
 
+    let k_dot = container(text(""))
+        .width(Length::Fixed(6.0))
+        .height(Length::Fixed(6.0))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(if pct == 0 {
+                t.text_muted
+            } else {
+                bar_color
+            })),
+            border: Border {
+                radius: Radius::from(RADIUS_PILL),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
     card(
         column![
             row![
-                section_kicker(title, t),
+                row![k_dot, section_kicker(title, t)]
+                    .spacing(6)
+                    .align_y(Alignment::Center),
                 container(text("")).width(Length::Fill),
-                text(meta).size(12).font(MONO_FONT).color(t.text_muted),
+                text(meta).size(11).font(MONO_FONT).color(t.text_muted),
             ]
             .align_y(Alignment::Center)
-            .spacing(8)
+            .spacing(6)
             .width(Length::Fill),
-            text(value).size(22).font(MONO_FONT).color(value_color),
+            text(value).size(24).font(MONO_FONT).color(value_color),
             bar,
         ]
         .spacing(10)

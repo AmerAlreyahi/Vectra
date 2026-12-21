@@ -7,9 +7,10 @@ use aether_ui_kit::{
     rounded_switch, section_kicker, seg_btn, segmented_bar, subtle_card,
 };
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, scrollable, text};
+use iced::widget::{button, canvas, column, container, row, scrollable, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
+use super::osd_scene::SceneBackdrop;
 use crate::state::{AetherApp, InspectorTab, Message, OsdLayoutPreset, OsdScene};
 
 fn palette_colors(p: OsdPaletteId) -> (&'static str, Color, Color, Color, Color) {
@@ -81,10 +82,11 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     // Live Preview
     let (pal_name, grp_col, val_col, fps_col, bg_col) = palette_colors(app.config.osd.palette);
     let _ = pal_name;
-    let scene_bg = match app.osd_scene {
-        OsdScene::Dark => Color::from_rgb8(0x0B, 0x10, 0x1C),
-        OsdScene::Bright => Color::from_rgb8(0x7D, 0xB4, 0xF6),
-    };
+    let scene_canvas = canvas(SceneBackdrop {
+        bright: app.osd_scene == OsdScene::Bright,
+    })
+    .width(Length::Fill)
+    .height(Length::Fixed(124.0));
     let pos_label = match app.config.osd.position {
         OsdPosition::TopRight => "Top Right",
         OsdPosition::BottomLeft => "Bottom Left",
@@ -146,6 +148,48 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         ]
         .spacing(12)
         .into(),
+        OsdLayoutPreset::BenchGraph => {
+            let bars: Vec<Element<'a, Message>> = [14, 10, 12, 18, 9, 11, 15, 10, 13, 12, 9, 11]
+                .into_iter()
+                .map(|h| {
+                    container(text(""))
+                        .width(Length::Fixed(6.0))
+                        .height(Length::Fixed(h as f32))
+                        .style(move |_| container::Style {
+                            background: Some(Background::Color(fps_col)),
+                            border: Border {
+                                radius: Radius::from(2.0),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        })
+                        .into()
+                })
+                .collect();
+            column![
+                row![
+                    container(text("GPU0").size(12).font(MONO_FONT).color(grp_col))
+                        .width(Length::Fixed(52.0)),
+                    text(gpu_line.clone())
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(val_col),
+                ]
+                .spacing(8),
+                row![
+                    container(text("FPS").size(12).font(MONO_FONT).color(grp_col))
+                        .width(Length::Fixed(52.0)),
+                    text(perf_line.clone())
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(fps_col),
+                ]
+                .spacing(8),
+                row(bars).spacing(3).align_y(Alignment::End),
+            ]
+            .spacing(4)
+            .into()
+        }
         _ => column(
             app.config
                 .osd
@@ -205,21 +249,26 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         _ => (Alignment::Start, Alignment::Start),
     };
 
-    let viewport = container(osd_box)
-        .width(Length::Fill)
-        .height(Length::Fixed(124.0))
-        .padding(12)
-        .align_x(align_x)
-        .align_y(align_y)
-        .style(move |_| container::Style {
-            background: Some(Background::Color(scene_bg)),
-            border: Border {
-                color: t.border_card,
-                width: 1.0,
-                radius: Radius::from(10.0),
-            },
-            ..Default::default()
-        });
+    let viewport = container(stack![
+        scene_canvas,
+        container(osd_box)
+            .width(Length::Fill)
+            .height(Length::Fixed(124.0))
+            .padding(12)
+            .align_x(align_x)
+            .align_y(align_y),
+    ])
+    .width(Length::Fill)
+    .height(Length::Fixed(124.0))
+    .clip(true)
+    .style(move |_| container::Style {
+        border: Border {
+            color: t.border_card,
+            width: 1.0,
+            radius: Radius::from(10.0),
+        },
+        ..Default::default()
+    });
 
     let palette_strip = row![
         text("OSD Theme:").size(12).color(t.text_muted),

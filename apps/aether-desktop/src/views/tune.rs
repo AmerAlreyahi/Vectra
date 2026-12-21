@@ -124,24 +124,57 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .iter()
         .map(|p| {
             let active = p.slot == app.config.active_profile_slot;
+            let active_tag: Element<'a, Message> = if active {
+                container(text("Active").size(10).color(t.accent_text))
+                    .padding(Padding::from([1, 6]))
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(t.accent_soft)),
+                        border: Border {
+                            radius: Radius::from(999.0),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    })
+                    .into()
+            } else {
+                text("").into()
+            };
+            let accent_bar = container(text(""))
+                .width(Length::Fixed(3.0))
+                .height(Length::Fixed(18.0))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(if active {
+                        t.accent
+                    } else {
+                        Color::TRANSPARENT
+                    })),
+                    border: Border {
+                        radius: Radius::from(2.0),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
             button(
                 row![
+                    accent_bar,
                     text(format!("Slot {}", p.slot))
                         .size(11)
                         .font(MONO_FONT)
-                        .color(t.text_muted),
+                        .color(if active { t.accent_text } else { t.text_muted }),
                     text(&p.name).size(13).color(if active {
                         t.text_primary
                     } else {
                         t.text_secondary
                     }),
+                    container(text("")).width(Length::Fill),
+                    active_tag,
                 ]
-                .spacing(10)
+                .spacing(8)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
             )
             .width(Length::Fill)
-            .padding(Padding::from([7, 12]))
+            .padding(Padding::from([7, 10]))
             .on_press(Message::SelectProfile(p.slot))
             .style(move |_, status| button::Style {
                 background: Some(Background::Color(if active {
@@ -235,9 +268,25 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         column![
             row![
                 section_kicker("Clocks & Voltage", t),
+                if ro {
+                    container(text("Read-only").size(10).color(t.warn_text))
+                        .padding(Padding::from([1, 7]))
+                        .style(move |_| container::Style {
+                            background: Some(Background::Color(t.pill_bg)),
+                            border: Border {
+                                radius: Radius::from(999.0),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        })
+                        .into()
+                } else {
+                    Element::from(text(""))
+                },
                 container(text("")).width(Length::Fill),
                 btn_secondary("Curve Editor →", Message::SwitchView(ViewId::Curves), t),
             ]
+            .spacing(8)
             .align_y(Alignment::Center)
             .width(Length::Fill),
             row![

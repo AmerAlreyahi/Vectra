@@ -228,7 +228,7 @@ impl Default for OsdConfig {
                 },
                 OsdRowGroup {
                     id: "perf".into(),
-                    label: "D3D12".into(),
+                    label: "FPS".into(),
                     metrics: vec!["fps".into()],
                     divider_after: false,
                 },

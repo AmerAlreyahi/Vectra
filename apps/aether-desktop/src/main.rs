@@ -5,6 +5,7 @@
 mod messages;
 mod sensors;
 mod state;
+mod state_helpers;
 mod views;
 
 use std::time::Duration;

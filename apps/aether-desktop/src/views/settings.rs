@@ -3,8 +3,8 @@
 #[cfg(not(feature = "ms_store"))]
 use aether_ui_kit::btn_primary;
 use aether_ui_kit::{
-    MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CONTROL, btn_secondary, card, matte_slider,
-    rounded_dropdown, rounded_switch, section_kicker, subtle_card,
+    MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CONTROL, btn_secondary, card, divider,
+    matte_slider, rounded_dropdown, rounded_switch, section_kicker, subtle_card,
 };
 use iced::border::Radius;
 use iced::widget::{button, column, container, row, text};
@@ -178,12 +178,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     rounded_switch(app.config.settings.close_to_tray, Message::ToggleCloseToTray, t),
                     t,
                 ),
+                divider(t),
                 setting_row(
                     "Start minimized",
                     "Launch straight into the system tray without opening the desktop window.",
                     rounded_switch(app.config.settings.start_minimized, Message::ToggleStartMinimized, t),
                     t,
                 ),
+                divider(t),
                 setting_row(
                     "Diagnostic log level",
                     "Controls verbosity of local diagnostic logs.",
@@ -195,30 +197,84 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     ),
                     t,
                 ),
+                divider(t),
                 setting_row(
                     "Factory Reset",
                     "Restore all profiles, OSD rules, and preferences to defaults.",
-                    btn_secondary("Reset Defaults", Message::FactoryReset, t),
+                    if app.factory_reset_confirm {
+                        row![
+                            btn_secondary("Cancel", Message::CancelFactoryReset, t),
+                            btn_secondary("Confirm Reset", Message::FactoryReset, t),
+                        ]
+                        .spacing(8)
+                        .into()
+                    } else {
+                        btn_secondary("Reset Defaults", Message::RequestFactoryReset, t)
+                    },
                     t,
                 ),
             ]
-            .spacing(16),
+            .spacing(12),
             t,
         )
         .into(),
-        SettingsTab::AutoProfiles => card(
-            column![
-                setting_row(
-                    "2D / 3D Auto-switch",
-                    "Automatically toggle between desktop (Slot 1) and gaming (Slot 3) profiles.",
-                    rounded_switch(app.config.settings.auto_switch_2d_3d, Message::ToggleAutoSwitch2d3d, t),
-                    t,
-                ),
-            ]
-            .spacing(14),
-            t,
-        )
-        .into(),
+        SettingsTab::AutoProfiles => {
+            let slot_labels = ["Slot 1", "Slot 2", "Slot 3", "Slot 4", "Slot 5"];
+            let cur_2d = slot_labels
+                .get(app.config.settings.profile_2d_slot.saturating_sub(1) as usize)
+                .copied()
+                .unwrap_or("Slot 1");
+            let cur_3d = slot_labels
+                .get(app.config.settings.profile_3d_slot.saturating_sub(1) as usize)
+                .copied()
+                .unwrap_or("Slot 3");
+            let parse_slot = |s: &str| -> u8 {
+                s.strip_prefix("Slot ")
+                    .and_then(|n| n.parse::<u8>().ok())
+                    .unwrap_or(1)
+            };
+            card(
+                column![
+                    setting_row(
+                        "2D / 3D Auto-switch",
+                        "Automatically toggle between desktop and gaming profiles when games launch.",
+                        rounded_switch(
+                            app.config.settings.auto_switch_2d_3d,
+                            Message::ToggleAutoSwitch2d3d,
+                            t
+                        ),
+                        t,
+                    ),
+                    divider(t),
+                    setting_row(
+                        "Desktop (2D) Profile",
+                        "Applied when no allowed game is in the foreground.",
+                        rounded_dropdown(
+                            slot_labels,
+                            Some(cur_2d),
+                            move |s| Message::SetProfile2dSlot(parse_slot(s)),
+                            t,
+                        ),
+                        t,
+                    ),
+                    divider(t),
+                    setting_row(
+                        "Gaming (3D) Profile",
+                        "Applied automatically when an allowed game is active.",
+                        rounded_dropdown(
+                            slot_labels,
+                            Some(cur_3d),
+                            move |s| Message::SetProfile3dSlot(parse_slot(s)),
+                            t,
+                        ),
+                        t,
+                    ),
+                ]
+                .spacing(12),
+                t,
+            )
+            .into()
+        }
         SettingsTab::Safety => card(
             column![
                 setting_row(
@@ -244,16 +300,16 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     row![
                         text("Hysteresis Deadband").size(13).color(t.text_primary),
                         container(text("")).width(Length::Fill),
-                        text(format!("{:.1} C", app.config.settings.fan_hysteresis_c)).size(12).font(MONO_FONT).color(t.text_primary),
+                        text(format!("{:.1} °C", app.config.settings.fan_hysteresis_c)).size(12).font(MONO_FONT).color(t.text_primary),
                     ],
                     matte_slider(
-                        1..=8,
-                        app.config.settings.fan_hysteresis_c.round() as i32,
+                        2..=16,
+                        (app.config.settings.fan_hysteresis_c * 2.0).round() as i32,
                         1,
                         Message::SetFanHysteresis,
                         t,
                     ),
-                    text("Default 2.5 C prevents audible fan oscillation.").size(11).color(t.text_muted),
+                    text("Default 2.5 °C prevents audible fan oscillation (0.5 °C steps).").size(11).color(t.text_muted),
                 ]
                 .spacing(6),
                 column![
@@ -285,6 +341,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     rounded_switch(app.config.settings.direct_composition, Message::ToggleDirectComposition, t),
                     t,
                 ),
+                divider(t),
                 setting_row(
                     "Auto-hide OSD in screenshots",
                     "Exclude overlay frames from capture tools when supported.",
@@ -292,18 +349,21 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     t,
                 ),
             ]
-            .spacing(14),
+            .spacing(12),
             t,
         )
         .into(),
         SettingsTab::Hotkeys => card(
             column![
                 setting_row("Toggle On-Screen Display", "Show or hide overlay in-game", text("Ctrl + Shift + O").size(12).font(MONO_FONT).color(t.accent_text).into(), t),
+                divider(t),
                 setting_row("Start / Stop Benchmark", "Toggle frametime CSV capture", text("Ctrl + Shift + B").size(12).font(MONO_FONT).color(t.accent_text).into(), t),
+                divider(t),
                 setting_row("Capture Screenshot", "Save lossless PNG screenshot", text("Ctrl + Shift + S").size(12).font(MONO_FONT).color(t.accent_text).into(), t),
+                divider(t),
                 setting_row("Cycle Profile (1-5)", "Switch tuning profile in-game", text("Ctrl + Alt + P").size(12).font(MONO_FONT).color(t.accent_text).into(), t),
             ]
-            .spacing(14),
+            .spacing(12),
             t,
         )
         .into(),

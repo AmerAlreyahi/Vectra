@@ -3,6 +3,7 @@
 pub(crate) mod curves;
 pub(crate) mod modals;
 pub(crate) mod osd;
+mod osd_scene;
 pub(crate) mod programs;
 pub(crate) mod settings;
 pub(crate) mod tune;

@@ -195,3 +195,7 @@ Final PR self-audit checklist:
 - [ ] Zero `// ponytail:` comments or dead debug `println!` statements remain in source files.
 - [ ] No hardcoded Windows-only paths or `#[cfg]` leaks inside cross-platform crates.
 - [ ] `docs/internal/` updated if any ADR, hardware probe ID, or UI token changed.
+
+### Mandatory Post-Change VM Stress Test & Adversarial Critic Gate *(Owner decision 2026-12-21)*
+- [ ] **Windows VM Stress Test:** After UI or engine changes, deploy the release binary to the Windows VM (`test@192.168.197.141`, never touching the main host `C:\`), run CLI smoke checks, render and capture all 5 views (`tune`, `curves`, `osd`, `programs`, `settings`), and run a **>= 15-second live soak** recording CPU %, Working Set RAM (MB), Handle count, and GDI/USER object count (zero crashes, zero leaks, release `C:\oc\LOCK\owner.txt`).
+- [ ] **Adversarial Critic Gate:** Before declaring any milestone or UI overhaul complete, invoke `sdlc-breaker` on the fresh VM screenshots, stress-test metrics, and git diff. Report its blunt score and remaining defects without sugarcoating.
