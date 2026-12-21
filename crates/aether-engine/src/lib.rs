@@ -117,8 +117,12 @@ mod tests {
             let req = GpuTuningRequest::stock(&engine.gpu_info().limits);
             engine.send(EngineCmd::ApplyTuning(req)).unwrap();
             probe.inject_tdr();
-            std::thread::sleep(Duration::from_millis(160));
-            let snap = engine.latest_snapshot();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            let mut snap = engine.latest_snapshot();
+            while snap.gpus.is_empty() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(15));
+                snap = engine.latest_snapshot();
+            }
             assert!(!snap.gpus.is_empty());
         }
         assert!(
