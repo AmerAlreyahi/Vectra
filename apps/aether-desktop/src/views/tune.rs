@@ -259,7 +259,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         t,
                     ),
                 ]
-                .spacing(6)
+                .spacing(3)
                 .width(Length::Fill),
                 column![
                     row![
@@ -279,7 +279,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         t,
                     ),
                 ]
-                .spacing(6)
+                .spacing(3)
                 .width(Length::Fill),
             ]
             .spacing(16),
@@ -305,7 +305,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     t,
                 ),
             ]
-            .spacing(6),
+            .spacing(3),
             divider(t),
             row![
                 section_kicker("Power & Thermal Limits", t),
@@ -356,7 +356,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         t,
                     ),
                 ]
-                .spacing(6)
+                .spacing(3)
                 .width(Length::Fill),
                 column![
                     row![
@@ -376,7 +376,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         t,
                     ),
                 ]
-                .spacing(6)
+                .spacing(3)
                 .width(Length::Fill),
             ]
             .spacing(16),
@@ -436,7 +436,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         t,
                     ),
                 ]
-                .spacing(6)
+                .spacing(3)
                 .width(Length::Fill),
                 column![
                     row![
@@ -464,7 +464,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         t,
                     ),
                 ]
-                .spacing(6)
+                .spacing(3)
                 .width(Length::Fill),
             ]
             .spacing(16),
@@ -495,10 +495,11 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .align_y(Alignment::Center)
             .width(Length::Fill),
         ]
-        .spacing(8)
+        .spacing(7)
         .width(Length::Fill),
         t,
     )
+    .padding(Padding::from([12, 16]))
     .width(Length::FillPortion(8));
 
     let mut root = column![header].spacing(10).width(Length::Fill);

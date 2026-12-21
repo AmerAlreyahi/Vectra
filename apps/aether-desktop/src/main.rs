@@ -102,7 +102,7 @@ fn main() -> iced::Result {
     .theme(theme)
     .subscription(subscription)
     .window(iced::window::Settings {
-        size: Size::new(1160.0, 690.0),
+        size: Size::new(1180.0, 725.0),
         min_size: Some(Size::new(980.0, 620.0)),
         position: iced::window::Position::Centered,
         icon: iced::window::icon::from_rgba(APP_ICON_RGBA.to_vec(), 64, 64).ok(),
