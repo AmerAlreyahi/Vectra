@@ -289,17 +289,19 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     }
     body_col = body_col.push(main_view);
 
-    let base = resizable_frame(
-        shell(
-            topbar.into(),
-            nav_items,
-            footer_items,
-            app.sidebar_collapsed,
-            body_col.into(),
-            t,
-        ),
-        Message::WindowDragResize,
+    let shell_el = shell(
+        topbar.into(),
+        nav_items,
+        footer_items,
+        app.sidebar_collapsed,
+        body_col.into(),
+        t,
     );
+    let base = if app.window_maximized {
+        shell_el
+    } else {
+        resizable_frame(shell_el, Message::WindowDragResize)
+    };
 
     if app.report_modal_open {
         modal_overlay(

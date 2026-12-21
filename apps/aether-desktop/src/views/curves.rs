@@ -1,8 +1,8 @@
 //! Curves view: interactive iced `canvas::Program` for V/F and Fan curves.
 
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary, btn_primary_state, btn_secondary, card,
-    inter_weight, pill_tab, seg_btn, segmented_bar, subtle_card,
+    MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary_state, btn_secondary, card, inter_weight,
+    pill_tab, seg_btn, segmented_bar, subtle_card,
 };
 use iced::font::Weight;
 use iced::widget::canvas::{self, Action, Canvas, Event, Geometry, Path, Stroke};
@@ -14,10 +14,10 @@ use iced::{
 
 use crate::state::{AetherApp, CurveDrawMode, CurveTab, Message};
 
-const PAD_L: f32 = 58.0;
+const PAD_L: f32 = 62.0;
 const PAD_R: f32 = 22.0;
 const PAD_T: f32 = 20.0;
-const PAD_B: f32 = 36.0;
+const PAD_B: f32 = 44.0;
 
 #[derive(Debug, Default)]
 struct CurveCanvasState {
@@ -78,6 +78,7 @@ struct CurveCanvasProgram {
     tab: CurveTab,
     draw_mode: CurveDrawMode,
     points: Vec<(f32, f32)>,
+    read_only: bool,
     tokens: PaletteTokens,
 }
 
@@ -93,6 +94,10 @@ impl canvas::Program<Message> for CurveCanvasProgram {
     ) -> Option<Action<Message>> {
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(m)) = event {
             state.modifiers = *m;
+            return None;
+        }
+        if self.read_only {
+            state.dragging_idx = None;
             return None;
         }
         let local = cursor.position_in(bounds)?;
@@ -166,6 +171,9 @@ impl canvas::Program<Message> for CurveCanvasProgram {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
+        if self.read_only {
+            return mouse::Interaction::default();
+        }
         if state.dragging_idx.is_some() {
             return mouse::Interaction::Grabbing;
         }
@@ -189,7 +197,14 @@ impl canvas::Program<Message> for CurveCanvasProgram {
         let plot_w = (bounds.width - PAD_L - PAD_R).max(10.0);
         let plot_h = (bounds.height - PAD_T - PAD_B).max(10.0);
 
-        frame.fill_rectangle(Point::ORIGIN, bounds.size(), self.tokens.bg_input);
+        frame.fill(
+            &Path::rounded_rectangle(
+                Point::ORIGIN,
+                bounds.size(),
+                iced::border::Radius::from(RADIUS_CONTROL),
+            ),
+            self.tokens.bg_input,
+        );
 
         for i in 0..=5 {
             let frac = (i as f32) / 5.0;
@@ -231,7 +246,7 @@ impl canvas::Program<Message> for CurveCanvasProgram {
             };
             frame.fill_text(canvas::Text {
                 content: x_val,
-                position: Point::new(x, PAD_T + plot_h + 12.0),
+                position: Point::new(x, PAD_T + plot_h + 14.0),
                 color: self.tokens.text_muted,
                 size: 10.5.into(),
                 font: MONO_FONT,
@@ -369,7 +384,7 @@ impl canvas::Program<Message> for CurveCanvasProgram {
         };
         frame.fill_text(canvas::Text {
             content: label.into(),
-            position: Point::new(PAD_L, bounds.height - 15.0),
+            position: Point::new(PAD_L, bounds.height - 13.0),
             color: self.tokens.text_muted,
             size: 10.5.into(),
             ..Default::default()
@@ -380,6 +395,28 @@ impl canvas::Program<Message> for CurveCanvasProgram {
 }
 
 pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
+    let mut mode_items = Vec::new();
+    if app.curve_tab == CurveTab::Vf {
+        mode_items.push(seg_btn(
+            "Undervolt Assist",
+            app.curve_draw_mode == CurveDrawMode::Assist,
+            Message::SetCurveDrawMode(CurveDrawMode::Assist),
+            t,
+        ));
+    }
+    mode_items.push(seg_btn(
+        "Freehand Draw",
+        app.curve_draw_mode == CurveDrawMode::Freehand,
+        Message::SetCurveDrawMode(CurveDrawMode::Freehand),
+        t,
+    ));
+    mode_items.push(seg_btn(
+        "Node Drag",
+        app.curve_draw_mode == CurveDrawMode::Nodes,
+        Message::SetCurveDrawMode(CurveDrawMode::Nodes),
+        t,
+    ));
+
     let header = row![
         column![
             text("Curves")
@@ -392,29 +429,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         ]
         .spacing(4)
         .width(Length::Fill),
-        segmented_bar(
-            vec![
-                seg_btn(
-                    "Undervolt Assist",
-                    app.curve_draw_mode == CurveDrawMode::Assist,
-                    Message::SetCurveDrawMode(CurveDrawMode::Assist),
-                    t,
-                ),
-                seg_btn(
-                    "Freehand Draw",
-                    app.curve_draw_mode == CurveDrawMode::Freehand,
-                    Message::SetCurveDrawMode(CurveDrawMode::Freehand),
-                    t,
-                ),
-                seg_btn(
-                    "Node Drag",
-                    app.curve_draw_mode == CurveDrawMode::Nodes,
-                    Message::SetCurveDrawMode(CurveDrawMode::Nodes),
-                    t,
-                ),
-            ],
-            t,
-        ),
+        segmented_bar(mode_items, t),
     ]
     .align_y(Alignment::Center)
     .width(Length::Fill);
@@ -437,8 +452,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let tools: Element<'a, Message> = match app.curve_tab {
         CurveTab::Vf => row![
-            btn_primary(
-                "Recommended Undervolt (875mV @ 1815MHz)",
+            btn_secondary(
+                "Recommended Undervolt (875 mV @ 1815 MHz)",
                 Message::ApplyRecommendedUndervolt,
                 t,
             ),
@@ -451,7 +466,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .into(),
         CurveTab::Fan => row![
             btn_secondary("Quiet Preset", Message::SelectFanPreset(0), t),
-            btn_primary("Recommended Balanced", Message::SelectFanPreset(1), t),
+            btn_secondary("Recommended Balanced", Message::SelectFanPreset(1), t),
             btn_secondary("Aggressive", Message::SelectFanPreset(2), t),
         ]
         .spacing(8)
@@ -481,16 +496,16 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .collect(),
     };
 
+    let ro = app.is_read_only_gpu();
     let canvas = Canvas::new(CurveCanvasProgram {
         tab: app.curve_tab,
         draw_mode: app.curve_draw_mode,
         points,
+        read_only: ro,
         tokens: t,
     })
     .width(Length::Fill)
     .height(Length::Fixed(340.0));
-
-    let ro = app.is_read_only_gpu();
     let keycap = |k: &'static str, desc: &'static str| -> Element<'a, Message> {
         row![
             container(text(k).size(10.5).font(MONO_FONT).color(t.text_primary))

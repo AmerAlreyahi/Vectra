@@ -396,33 +396,38 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             Icon::ChevronUp
         };
         tree_rows.push(
-            button(
+            container(
                 row![
-                    icon(arrow_icon, 13.0).color(t.text_muted),
-                    text(cat_title).size(12).color(t.text_primary),
-                    container(text("")).width(Length::Fill),
-                    text(format!("{} sensors", items.len()))
-                        .size(11)
-                        .color(t.text_muted),
+                    button(
+                        row![
+                            icon(arrow_icon, 13.0).color(t.text_muted),
+                            text(cat_title).size(12).color(t.text_primary),
+                            container(text("")).width(Length::Fill),
+                            text(format!("{} sensors", items.len()))
+                                .size(11)
+                                .color(t.text_muted),
+                        ]
+                        .spacing(8)
+                        .align_y(Alignment::Center)
+                        .width(Length::Fill),
+                    )
+                    .width(Length::Fill)
+                    .padding(Padding::from([8, 4]))
+                    .on_press(Message::ToggleCategoryCollapse(cat_id.into()))
+                    .style(|_, _| button::Style::default()),
                     rounded_switch(cat_any_on, Message::ToggleCategoryAllOsd(cat_id.into()), t),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
             )
-            .width(Length::Fill)
-            .padding(Padding::from([8, 12]))
-            .on_press(Message::ToggleCategoryCollapse(cat_id.into()))
-            .style(move |_, status| button::Style {
-                background: Some(Background::Color(match status {
-                    button::Status::Hovered => t.bg_hover,
-                    _ => t.bg_card_subtle,
-                })),
+            .padding(Padding::from([0, 12]))
+            .style(move |_| container::Style {
+                background: Some(Background::Color(t.bg_card_subtle)),
                 border: Border {
                     radius: Radius::from(RADIUS_CONTROL),
                     ..Default::default()
                 },
-                text_color: t.text_primary,
                 ..Default::default()
             })
             .into(),
@@ -433,36 +438,42 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 let id_sel = s.id.clone();
                 let id_tog = s.id.clone();
                 tree_rows.push(
-                    button(
+                    container(
                         row![
-                            text(&s.name).size(12).color(if selected {
-                                t.text_primary
-                            } else {
-                                t.text_secondary
-                            }),
-                            text(if s.cat_id == "gpu0" || s.cat_id == "vram" {
-                                app.gpu_source_label()
-                            } else {
-                                s.source.as_str()
-                            })
-                            .size(10)
-                            .font(MONO_FONT)
-                            .color(t.text_muted),
-                            container(text("")).width(Length::Fill),
+                            button(
+                                row![
+                                    text(&s.name).size(12).color(if selected {
+                                        t.text_primary
+                                    } else {
+                                        t.text_secondary
+                                    }),
+                                    text(if s.cat_id == "gpu0" || s.cat_id == "vram" {
+                                        app.gpu_source_label()
+                                    } else {
+                                        s.source.as_str()
+                                    })
+                                    .size(10)
+                                    .font(MONO_FONT)
+                                    .color(t.text_muted),
+                                ]
+                                .spacing(8)
+                                .align_y(Alignment::Center)
+                                .width(Length::Fill),
+                            )
+                            .width(Length::Fill)
+                            .padding(Padding::from([6, 4]))
+                            .on_press(Message::SelectSensor(id_sel))
+                            .style(|_, _| button::Style::default()),
                             rounded_switch(s.in_osd, Message::ToggleSensorOsd(id_tog), t),
                         ]
                         .spacing(8)
                         .align_y(Alignment::Center)
                         .width(Length::Fill),
                     )
-                    .width(Length::Fill)
-                    .padding(Padding::from([6, 14]))
-                    .on_press(Message::SelectSensor(id_sel))
-                    .style(move |_, status| button::Style {
+                    .padding(Padding::from([0, 12]))
+                    .style(move |_| container::Style {
                         background: Some(Background::Color(if selected {
                             t.bg_active_row
-                        } else if matches!(status, button::Status::Hovered) {
-                            t.bg_hover
                         } else {
                             Color::TRANSPARENT
                         })),
@@ -470,7 +481,6 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                             radius: Radius::from(6.0),
                             ..Default::default()
                         },
-                        text_color: t.text_primary,
                         ..Default::default()
                     })
                     .into(),
@@ -746,6 +756,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                 label_pill,
                                 text(format!("{count} active")).size(11).color(t.text_muted),
                                 container(text("")).width(Length::Fill),
+                                text("Div").size(10.5).color(t.text_muted),
+                                rounded_switch(
+                                    g.divider_after,
+                                    Message::ToggleOsdGroupDivider(i),
+                                    t,
+                                ),
                                 button(icon(Icon::ChevronUp, 12.0).color(t.text_secondary))
                                     .padding(Padding::from([3, 6]))
                                     .on_press(Message::MoveOsdGroupDelta(i, -1))
@@ -787,21 +803,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                             .align_y(Alignment::Center)
                             .width(Length::Fill),
                             iced::widget::Row::with_children(chips).spacing(6).wrap(),
-                            row![
-                                rounded_switch(
-                                    g.divider_after,
-                                    Message::ToggleOsdGroupDivider(i),
-                                    t,
-                                ),
-                                text("Divider below").size(11).color(t.text_secondary),
-                            ]
-                            .spacing(7)
-                            .align_y(Alignment::Center),
                         ]
-                        .spacing(9)
+                        .spacing(7)
                         .width(Length::Fill),
                         t,
                     )
+                    .padding(Padding::from([10, 12]))
                     .width(Length::Fill)
                     .into()
                 })
@@ -929,7 +936,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         preview_card,
         row![sensor_card, inspector_card]
             .spacing(16)
-            .height(Length::Fixed(345.0))
+            .height(Length::Fixed(380.0))
             .width(Length::Fill),
     ]
     .spacing(14)

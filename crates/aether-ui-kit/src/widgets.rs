@@ -135,7 +135,11 @@ pub fn kpi_card<'a, M: 'a>(
                     .spacing(6)
                     .align_y(Alignment::Center),
                 container(text("")).width(Length::Fill),
-                text(meta).size(11).font(MONO_FONT).color(t.text_muted),
+                text(meta)
+                    .size(11)
+                    .font(MONO_FONT)
+                    .wrapping(iced::widget::text::Wrapping::None)
+                    .color(t.text_muted),
             ]
             .align_y(Alignment::Center)
             .spacing(6)
@@ -317,38 +321,56 @@ pub fn rounded_switch<'a, M: Clone + 'a>(
     on_toggle: M,
     t: PaletteTokens,
 ) -> Element<'a, M> {
+    rounded_switch_state(is_on, Some(on_toggle), t)
+}
+
+pub fn rounded_switch_state<'a, M: Clone + 'a>(
+    is_on: bool,
+    on_toggle: Option<M>,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    let enabled = on_toggle.is_some();
     let knob = container(text(""))
         .width(Length::Fixed(14.0))
         .height(Length::Fixed(14.0))
-        .style(|_| container::Style {
-            background: Some(Background::Color(Color::WHITE)),
+        .style(move |_| container::Style {
+            background: Some(Background::Color(if !enabled {
+                t.text_muted
+            } else if is_on {
+                t.accent_fg
+            } else {
+                t.text_secondary
+            })),
             border: Border {
                 radius: Radius::from(RADIUS_PILL),
                 ..Default::default()
             },
             ..Default::default()
         });
-
     let track_inner = if is_on {
         row![container(text("")).width(Length::Fill), knob].align_y(Alignment::Center)
     } else {
         row![knob, container(text("")).width(Length::Fill)].align_y(Alignment::Center)
     };
 
-    button(
+    let mut btn = button(
         container(track_inner)
             .width(Length::Fixed(36.0))
             .height(Length::Fixed(20.0))
             .padding(2)
             .align_y(Alignment::Center)
             .style(move |_| container::Style {
-                background: Some(Background::Color(if is_on {
+                background: Some(Background::Color(if !enabled {
+                    t.bg_card_subtle
+                } else if is_on {
                     t.accent_solid
                 } else {
                     t.pill_bg
                 })),
                 border: Border {
-                    color: if is_on {
+                    color: if !enabled {
+                        t.border_subtle
+                    } else if is_on {
                         t.accent_solid
                     } else {
                         t.border_input
@@ -360,9 +382,22 @@ pub fn rounded_switch<'a, M: Clone + 'a>(
             }),
     )
     .padding(0)
-    .on_press(on_toggle)
-    .style(|_, _| button::Style::default())
-    .into()
+    .style(move |_, status| button::Style {
+        background: if enabled && matches!(status, button::Status::Hovered) {
+            Some(Background::Color(t.bg_hover))
+        } else {
+            None
+        },
+        border: Border {
+            radius: Radius::from(RADIUS_PILL),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    if let Some(msg) = on_toggle {
+        btn = btn.on_press(msg);
+    }
+    btn.into()
 }
 
 /// Custom rounded dropdown menu replacing raw square picklists.
@@ -439,14 +474,14 @@ pub fn btn_primary_state<'a, M: Clone + 'a>(
         button(
             text(label)
                 .size(12)
-                .color(if enabled { Color::WHITE } else { t.text_muted }),
+                .color(if enabled { t.accent_fg } else { t.text_muted }),
         )
         .padding(Padding::from([6, 13]))
         .style(move |_, status| button::Style {
             background: Some(Background::Color(if !enabled {
                 t.pill_bg
             } else if matches!(status, button::Status::Hovered) {
-                t.accent
+                t.accent_hover
             } else {
                 t.accent_solid
             })),
@@ -459,13 +494,40 @@ pub fn btn_primary_state<'a, M: Clone + 'a>(
                 width: 1.0,
                 radius: Radius::from(RADIUS_CONTROL),
             },
-            text_color: if enabled { Color::WHITE } else { t.text_muted },
+            text_color: if enabled { t.accent_fg } else { t.text_muted },
             ..Default::default()
         });
     if let Some(msg) = on_press {
         btn = btn.on_press(msg);
     }
     btn.into()
+}
+
+pub fn btn_danger<'a, M: Clone + 'a>(
+    label: &'a str,
+    on_press: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    button(text(label).size(12).color(Color::WHITE))
+        .padding(Padding::from([6, 13]))
+        .on_press(on_press)
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(
+                if matches!(status, button::Status::Hovered) {
+                    Color::from_rgb8(0xA6, 0x22, 0x15)
+                } else {
+                    t.close_hover_bg
+                },
+            )),
+            border: Border {
+                color: t.close_hover_bg,
+                width: 1.0,
+                radius: Radius::from(RADIUS_CONTROL),
+            },
+            text_color: Color::WHITE,
+            ..Default::default()
+        })
+        .into()
 }
 
 pub fn btn_secondary<'a, M: Clone + 'a>(
@@ -534,33 +596,46 @@ pub fn seg_btn<'a, M: Clone + 'a>(
     on_press: M,
     t: PaletteTokens,
 ) -> Element<'a, M> {
-    button(text(label).size(11).color(if active {
+    seg_btn_state(label, active, Some(on_press), t)
+}
+
+pub fn seg_btn_state<'a, M: Clone + 'a>(
+    label: &'a str,
+    active: bool,
+    on_press: Option<M>,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    let enabled = on_press.is_some();
+    let fg = if !enabled {
+        t.text_muted
+    } else if active {
         t.accent_text
     } else {
         t.text_secondary
-    }))
-    .padding(Padding::from([4, 10]))
-    .on_press(on_press)
-    .style(move |_, status| button::Style {
-        background: Some(Background::Color(if active {
-            t.accent_soft
-        } else if matches!(status, button::Status::Hovered) {
-            t.bg_hover
-        } else {
-            Color::TRANSPARENT
-        })),
-        border: Border {
-            radius: Radius::from(6.0),
+    };
+    let mut btn = button(text(label).size(11).color(fg))
+        .padding(Padding::from([4, 10]))
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(if active && enabled {
+                t.accent_soft
+            } else if active && !enabled {
+                t.pill_bg
+            } else if enabled && matches!(status, button::Status::Hovered) {
+                t.bg_hover
+            } else {
+                Color::TRANSPARENT
+            })),
+            border: Border {
+                radius: Radius::from(6.0),
+                ..Default::default()
+            },
+            text_color: fg,
             ..Default::default()
-        },
-        text_color: if active {
-            t.accent_text
-        } else {
-            t.text_secondary
-        },
-        ..Default::default()
-    })
-    .into()
+        });
+    if let Some(msg) = on_press {
+        btn = btn.on_press(msg);
+    }
+    btn.into()
 }
 
 pub fn segmented_bar<'a, M: 'a>(items: Vec<Element<'a, M>>, t: PaletteTokens) -> Element<'a, M> {

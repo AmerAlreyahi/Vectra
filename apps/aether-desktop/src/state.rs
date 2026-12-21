@@ -20,7 +20,8 @@ pub(crate) use crate::messages::{
 };
 pub(crate) use crate::sensors::{EXTRA_SENSORS, SensorEntry, default_sensors, make_sensor};
 pub(crate) use crate::state_helpers::{
-    apply_osd_groups_to_sensors, build_github_issue_url, id_to_theme, open_external_url,
+    apply_curve_drag, apply_curve_nudge, apply_osd_groups_to_sensors, build_github_issue_url,
+    gpu_source_label_for, id_to_theme, open_external_url, os_display_label,
     sync_sensors_to_osd_groups, theme_to_id, write_issue_report,
 };
 
@@ -264,22 +265,7 @@ impl AetherApp {
     }
 
     pub(crate) fn gpu_source_label(&self) -> &'static str {
-        let name = self.gpu_name().to_ascii_lowercase();
-        if name.contains("nvidia")
-            || name.contains("geforce")
-            || name.contains("rtx")
-            || name.contains("gtx")
-        {
-            "NVAPI"
-        } else if name.contains("amd") || name.contains("radeon") {
-            "ADLX"
-        } else if name.contains("intel") || name.contains("arc") || name.contains("iris") {
-            "IGCL"
-        } else if cfg!(target_os = "linux") {
-            "sysfs"
-        } else {
-            "Display"
-        }
+        gpu_source_label_for(self.gpu_name())
     }
 
     fn save_config_best_effort(&self) {
@@ -316,7 +302,7 @@ impl AetherApp {
             env!("CARGO_PKG_VERSION"),
             self.gpu_name(),
             self.driver_version(),
-            std::env::consts::OS,
+            os_display_label(),
             self.backend_label()
         )
     }
@@ -501,21 +487,29 @@ impl AetherApp {
                     p.priority = prio;
                 }
             }
-            Message::SetFanModeKind(k) => self.fan_mode_kind = k,
+            Message::SetFanModeKind(k) => {
+                if !self.config.profiles_locked {
+                    self.fan_mode_kind = k;
+                }
+            }
             Message::ToggleStartupApply => {
                 self.config.settings.apply_at_startup = !self.config.settings.apply_at_startup;
                 self.save_config_best_effort();
             }
             Message::ResetTune => {
-                if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
-                    p.core_clock_offset_mhz = 0;
-                    p.mem_clock_offset_mhz = 0;
-                    p.core_voltage_offset_mv = None;
-                    p.power_limit_pct = 100;
-                    p.temp_limit_c = 83;
-                    p.fps_limit = None;
+                if self.config.profiles_locked {
+                    self.status_toast = Some("Profiles are locked".into());
+                } else {
+                    if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
+                        p.core_clock_offset_mhz = 0;
+                        p.mem_clock_offset_mhz = 0;
+                        p.core_voltage_offset_mv = None;
+                        p.power_limit_pct = 100;
+                        p.temp_limit_c = 83;
+                        p.fps_limit = None;
+                    }
+                    self.status_toast = Some("Reset to stock defaults".into());
                 }
-                self.status_toast = Some("Reset to stock defaults".into());
             }
             Message::SaveActiveProfile => {
                 if self.config.profiles_locked {
@@ -538,69 +532,69 @@ impl AetherApp {
             }
             Message::SetCurveTab(tab) => self.curve_tab = tab,
             Message::SetCurveDrawMode(mode) => self.curve_draw_mode = mode,
-            Message::ShiftVfCurve(delta) => self.vf_curve.shift_mhz(delta),
+            Message::ShiftVfCurve(delta) => {
+                if !self.config.profiles_locked {
+                    self.vf_curve.shift_mhz(delta);
+                }
+            }
             Message::ApplyRecommendedUndervolt => {
-                self.vf_curve = VfCurve::default_reference();
-                self.status_toast = Some("Loaded Recommended Undervolt (875 mV @ 1815 MHz)".into());
+                if self.config.profiles_locked {
+                    self.status_toast = Some("Profiles are locked".into());
+                } else {
+                    self.vf_curve = VfCurve::default_reference();
+                    self.status_toast =
+                        Some("Loaded Recommended Undervolt (875 mV @ 1815 MHz)".into());
+                }
             }
             Message::ResetVfCurve => {
-                self.vf_curve = VfCurve::stock_default();
-                self.status_toast = Some("Reset V/F curve to unmodified stock ramp".into());
+                if self.config.profiles_locked {
+                    self.status_toast = Some("Profiles are locked".into());
+                } else {
+                    self.vf_curve = VfCurve::stock_default();
+                    self.status_toast = Some("Reset V/F curve to unmodified stock ramp".into());
+                }
             }
             Message::SelectFanPreset(preset) => {
-                self.fan_curve = match preset {
-                    0 => FanCurve::quiet_default(),
-                    2 => FanCurve::aggressive_default(),
-                    _ => FanCurve::balanced_default(),
-                };
+                if !self.config.profiles_locked {
+                    self.fan_curve = match preset {
+                        0 => FanCurve::quiet_default(),
+                        2 => FanCurve::aggressive_default(),
+                        _ => FanCurve::balanced_default(),
+                    };
+                }
             }
             Message::CurvePointDrag {
                 idx,
                 normalized_y,
                 shift_all,
             } => {
-                let ny = normalized_y.clamp(0.0, 1.0);
-                match self.curve_tab {
-                    CurveTab::Vf => {
-                        let target_mhz = (1000.0 + ny * 1200.0).round() as u32;
-                        if shift_all {
-                            if let Some(pt) = self.vf_curve.points().get(idx) {
-                                let delta = target_mhz as i32 - (pt.freq_khz / 1000) as i32;
-                                self.vf_curve.shift_mhz(delta);
-                            }
-                        } else {
-                            self.vf_curve.set_point_mhz(idx, target_mhz);
-                        }
-                    }
-                    CurveTab::Fan => {
-                        let mut pts = self.fan_curve.points().to_vec();
-                        if let Some(pt) = pts.get_mut(idx) {
-                            pt.duty_pct = (ny * 100.0).round().clamp(0.0, 100.0) as u8;
-                        }
-                        if let Ok(updated) = FanCurve::new(pts) {
-                            self.fan_curve = updated;
-                        }
-                    }
+                if !self.config.profiles_locked {
+                    apply_curve_drag(
+                        self.curve_tab,
+                        &mut self.vf_curve,
+                        &mut self.fan_curve,
+                        idx,
+                        normalized_y,
+                        shift_all,
+                    );
                 }
             }
-            Message::CurveNudge { idx, delta } => match self.curve_tab {
-                CurveTab::Vf => {
-                    if let Some(pt) = self.vf_curve.points().get(idx) {
-                        let next = ((pt.freq_khz / 1000) as i32 + delta * 5).max(100) as u32;
-                        self.vf_curve.set_point_mhz(idx, next);
-                    }
+            Message::CurveNudge { idx, delta } => {
+                if !self.config.profiles_locked {
+                    apply_curve_nudge(
+                        self.curve_tab,
+                        &mut self.vf_curve,
+                        &mut self.fan_curve,
+                        idx,
+                        delta,
+                    );
                 }
-                CurveTab::Fan => {
-                    let mut pts = self.fan_curve.points().to_vec();
-                    if let Some(pt) = pts.get_mut(idx) {
-                        pt.duty_pct = (pt.duty_pct as i32 + delta * 2).clamp(0, 100) as u8;
-                    }
-                    if let Ok(updated) = FanCurve::new(pts) {
-                        self.fan_curve = updated;
-                    }
+            }
+            Message::FlattenFromPoint(idx) => {
+                if !self.config.profiles_locked {
+                    self.vf_curve.flatten_from(idx);
                 }
-            },
-            Message::FlattenFromPoint(idx) => self.vf_curve.flatten_from(idx),
+            }
             Message::ApplyActiveCurve => {
                 if self.is_read_only_gpu() {
                     self.status_toast = Some(

@@ -17,10 +17,10 @@ pub use theme::{
     inter_weight, mono_weight,
 };
 pub use widgets::{
-    btn_primary, btn_primary_state, btn_secondary, card, color_pill, color_pill_state, divider,
-    kpi_card, matte_input, matte_slider, matte_slider_state, modal_overlay, pill_tab,
-    rounded_dropdown, rounded_switch, section_kicker, seg_btn, segmented_bar, status_pill,
-    styled_scrollable, subtle_card,
+    btn_danger, btn_primary, btn_primary_state, btn_secondary, card, color_pill, color_pill_state,
+    divider, kpi_card, matte_input, matte_slider, matte_slider_state, modal_overlay, pill_tab,
+    rounded_dropdown, rounded_switch, rounded_switch_state, section_kicker, seg_btn, seg_btn_state,
+    segmented_bar, status_pill, styled_scrollable, subtle_card,
 };
 
 #[cfg(test)]

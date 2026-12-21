@@ -3,8 +3,8 @@
 use aether_core::LimitPriority;
 use aether_ui_kit::{
     MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary_state, btn_secondary, card, divider,
-    inter_weight, kpi_card, matte_slider_state, rounded_switch, section_kicker, seg_btn,
-    segmented_bar, status_pill,
+    inter_weight, kpi_card, matte_slider_state, rounded_switch, rounded_switch_state,
+    section_kicker, seg_btn_state, segmented_bar, status_pill,
 };
 use iced::border::Radius;
 use iced::font::Weight;
@@ -165,11 +165,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         .size(11)
                         .font(MONO_FONT)
                         .color(if active { t.accent_text } else { t.text_muted }),
-                    text(&p.name).size(13).color(if active {
-                        t.text_primary
-                    } else {
-                        t.text_secondary
-                    }),
+                    text(&p.name)
+                        .size(13)
+                        .wrapping(iced::widget::text::Wrapping::None)
+                        .color(if active {
+                            t.text_primary
+                        } else {
+                            t.text_secondary
+                        }),
                     container(text("")).width(Length::Fill),
                     active_tag,
                 ]
@@ -275,21 +278,6 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         column![
             row![
                 section_kicker("Clocks & Voltage", t),
-                if ro {
-                    container(text("Read-only").size(10).color(t.warn_text))
-                        .padding(Padding::from([1, 7]))
-                        .style(move |_| container::Style {
-                            background: Some(Background::Color(t.pill_bg)),
-                            border: Border {
-                                radius: Radius::from(999.0),
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        })
-                        .into()
-                } else {
-                    Element::from(text(""))
-                },
                 container(text("")).width(Length::Fill),
                 btn_secondary("Curve Editor →", Message::SwitchView(ViewId::Curves), t),
             ]
@@ -367,23 +355,31 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 section_kicker("Power & Thermal Limits", t),
                 container(text("")).width(Length::Fill),
                 row![
-                    rounded_switch(app.link_limits, Message::ToggleLinkLimits, t),
-                    text("Link limits").size(12).color(t.text_secondary),
+                    rounded_switch_state(
+                        app.link_limits,
+                        can_tune.then_some(Message::ToggleLinkLimits),
+                        t
+                    ),
+                    text("Link limits").size(12).color(if can_tune {
+                        t.text_secondary
+                    } else {
+                        t.text_muted
+                    }),
                 ]
                 .spacing(7)
                 .align_y(Alignment::Center),
                 segmented_bar(
                     vec![
-                        seg_btn(
+                        seg_btn_state(
                             "Prioritize Power",
                             prio == LimitPriority::Power,
-                            Message::SetLimitPriority(LimitPriority::Power),
+                            can_tune.then_some(Message::SetLimitPriority(LimitPriority::Power)),
                             t
                         ),
-                        seg_btn(
+                        seg_btn_state(
                             "Temp",
                             prio == LimitPriority::Temp,
-                            Message::SetLimitPriority(LimitPriority::Temp),
+                            can_tune.then_some(Message::SetLimitPriority(LimitPriority::Temp)),
                             t
                         ),
                     ],
@@ -442,22 +438,22 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 container(text("")).width(Length::Fill),
                 segmented_bar(
                     vec![
-                        seg_btn(
+                        seg_btn_state(
                             "Auto",
                             app.fan_mode_kind == 0,
-                            Message::SetFanModeKind(0),
+                            can_tune.then_some(Message::SetFanModeKind(0)),
                             t
                         ),
-                        seg_btn(
+                        seg_btn_state(
                             "Curve",
                             app.fan_mode_kind == 1,
-                            Message::SetFanModeKind(1),
+                            can_tune.then_some(Message::SetFanModeKind(1)),
                             t
                         ),
-                        seg_btn(
+                        seg_btn_state(
                             "Manual",
                             app.fan_mode_kind == 2,
-                            Message::SetFanModeKind(2),
+                            can_tune.then_some(Message::SetFanModeKind(2)),
                             t
                         ),
                     ],
@@ -574,9 +570,9 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .padding(Padding::from([10, 14]))
             .width(Length::Fill)
             .style(move |_| container::Style {
-                background: Some(Background::Color(t.bg_card)),
+                background: Some(Background::Color(Color::from_rgba(0.96, 0.62, 0.04, 0.08))),
                 border: Border {
-                    color: t.warn_text,
+                    color: Color::from_rgba(0.96, 0.62, 0.04, 0.30),
                     width: 1.0,
                     radius: Radius::from(8.0),
                 },
@@ -588,7 +584,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .push(
             row![profiles_card, tuning_card]
                 .spacing(16)
-                .height(Length::Fixed(416.0))
+                .height(Length::Fixed(396.0))
                 .width(Length::Fill),
         )
         .into()

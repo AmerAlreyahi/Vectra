@@ -27,6 +27,34 @@ pub(crate) fn id_to_theme(id: ConsoleThemeId) -> MatteThemeKind {
     }
 }
 
+pub(crate) fn os_display_label() -> &'static str {
+    match std::env::consts::OS {
+        "windows" => "Windows",
+        "linux" => "Linux",
+        "macos" => "macOS",
+        other => other,
+    }
+}
+
+pub(crate) fn gpu_source_label_for(gpu_name: &str) -> &'static str {
+    let name = gpu_name.to_ascii_lowercase();
+    if name.contains("nvidia")
+        || name.contains("geforce")
+        || name.contains("rtx")
+        || name.contains("gtx")
+    {
+        "NVAPI"
+    } else if name.contains("amd") || name.contains("radeon") {
+        "ADLX"
+    } else if name.contains("intel") || name.contains("arc") || name.contains("iris") {
+        "IGCL"
+    } else if cfg!(target_os = "linux") {
+        "sysfs"
+    } else {
+        "Display"
+    }
+}
+
 pub(crate) fn percent_encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
@@ -36,6 +64,65 @@ pub(crate) fn percent_encode(s: &str) -> String {
             _ => format!("%{b:02X}"),
         })
         .collect()
+}
+
+pub(crate) fn apply_curve_drag(
+    tab: crate::messages::CurveTab,
+    vf_curve: &mut aether_core::VfCurve,
+    fan_curve: &mut aether_core::FanCurve,
+    idx: usize,
+    normalized_y: f32,
+    shift_all: bool,
+) {
+    let ny = normalized_y.clamp(0.0, 1.0);
+    match tab {
+        crate::messages::CurveTab::Vf => {
+            let target_mhz = (1000.0 + ny * 1200.0).round() as u32;
+            if shift_all {
+                if let Some(pt) = vf_curve.points().get(idx) {
+                    let delta = target_mhz as i32 - (pt.freq_khz / 1000) as i32;
+                    vf_curve.shift_mhz(delta);
+                }
+            } else {
+                vf_curve.set_point_mhz(idx, target_mhz);
+            }
+        }
+        crate::messages::CurveTab::Fan => {
+            let mut pts = fan_curve.points().to_vec();
+            if let Some(pt) = pts.get_mut(idx) {
+                pt.duty_pct = (ny * 100.0).round().clamp(0.0, 100.0) as u8;
+            }
+            if let Ok(updated) = aether_core::FanCurve::new(pts) {
+                *fan_curve = updated;
+            }
+        }
+    }
+}
+
+pub(crate) fn apply_curve_nudge(
+    tab: crate::messages::CurveTab,
+    vf_curve: &mut aether_core::VfCurve,
+    fan_curve: &mut aether_core::FanCurve,
+    idx: usize,
+    delta: i32,
+) {
+    match tab {
+        crate::messages::CurveTab::Vf => {
+            if let Some(pt) = vf_curve.points().get(idx) {
+                let next = ((pt.freq_khz / 1000) as i32 + delta * 5).max(100) as u32;
+                vf_curve.set_point_mhz(idx, next);
+            }
+        }
+        crate::messages::CurveTab::Fan => {
+            let mut pts = fan_curve.points().to_vec();
+            if let Some(pt) = pts.get_mut(idx) {
+                pt.duty_pct = (pt.duty_pct as i32 + delta * 2).clamp(0, 100) as u8;
+            }
+            if let Ok(updated) = aether_core::FanCurve::new(pts) {
+                *fan_curve = updated;
+            }
+        }
+    }
 }
 
 pub(crate) fn open_external_url(url: &str) {

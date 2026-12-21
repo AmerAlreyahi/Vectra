@@ -660,6 +660,14 @@ fn run_worker(
                 hysteresis_c,
                 slew_pct_per_sec,
             }) => {
+                if watchdog.is_tripped() {
+                    let _ = event_tx.try_send(EngineEvent::WatchdogTripped {
+                        reason:
+                            "Cannot apply fan curve while watchdog is tripped; acknowledge first."
+                                .into(),
+                    });
+                    continue;
+                }
                 fan_ctrl = FanController::new(hysteresis_c, slew_pct_per_sec);
                 if let Some(duty) = last_fan_duty {
                     fan_ctrl.reset(duty.into());
@@ -741,7 +749,10 @@ fn run_worker(
                     && gpu_tel.temperature_c > 0.0
                 {
                     let target = fan_ctrl.step(gpu_tel.temperature_c, dt, curve);
-                    let _ = guard.gpu.set_fan_duty(target);
+                    if let Err(err) = guard.gpu.set_fan_duty(target) {
+                        let _ = event_tx
+                            .try_send(EngineEvent::Error(format!("fan duty write failed: {err}")));
+                    }
                 }
                 if watchdog.record_healthy_tick(now) {
                     let _ = event_tx.try_send(EngineEvent::WatchdogCleared);
@@ -774,4 +785,84 @@ fn run_worker(
         }
     }
     // `guard` drops here, guaranteeing `restore_auto_fans()`.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toml_deserialize_rejects_empty_or_invalid_curves() {
+        assert!(toml::from_str::<FanCurve>("points = []").is_err());
+        assert!(toml::from_str::<FanCurve>("points = [{ temp_c = 40, duty_pct = 50 }]").is_err());
+        assert!(toml::from_str::<VfCurve>("points = []").is_err());
+        assert!(
+            toml::from_str::<VfCurve>(
+                "points = [{ voltage_uv = 100, freq_khz = 1000000 }, { voltage_uv = 800000, freq_khz = 1500000 }]"
+            )
+            .is_err()
+        );
+        let ok = FanCurve::balanced_default();
+        let encoded = toml::to_string(&ok).expect("serialize");
+        let decoded: FanCurve = toml::from_str(&encoded).expect("deserialize");
+        assert_eq!(decoded, ok);
+    }
+
+    #[test]
+    fn set_fan_curve_is_blocked_while_watchdog_tripped() {
+        let lock = std::env::temp_dir().join(format!(
+            "aether-fan-watchdog-test-{}.lock",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&lock);
+        std::fs::write(&lock, "simulated-crash").expect("write lock");
+
+        let engine = EngineHandle::spawn_mock_with_options(
+            lock.clone(),
+            Duration::from_millis(50),
+            Duration::from_secs(10),
+            OsdConfig::default(),
+            Vec::new(),
+            false,
+        )
+        .expect("spawn mock engine");
+
+        // Wait briefly for worker startup to inspect lock and emit WatchdogTripped.
+        let mut saw_startup_trip = false;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if let Some(EngineEvent::WatchdogTripped { .. }) = engine.try_recv_event() {
+                saw_startup_trip = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        assert!(saw_startup_trip, "expected startup WatchdogTripped event");
+
+        engine
+            .send(EngineCmd::SetFanCurve {
+                curve: FanCurve::balanced_default(),
+                hysteresis_c: 2.5,
+                slew_pct_per_sec: 5.0,
+            })
+            .expect("send SetFanCurve");
+
+        let mut saw_fan_blocked = false;
+        let deadline2 = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline2 {
+            if let Some(EngineEvent::WatchdogTripped { reason }) = engine.try_recv_event()
+                && reason.contains("fan curve")
+            {
+                saw_fan_blocked = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        assert!(
+            saw_fan_blocked,
+            "expected SetFanCurve to emit WatchdogTripped while tripped"
+        );
+        drop(engine);
+        let _ = std::fs::remove_file(&lock);
+    }
 }

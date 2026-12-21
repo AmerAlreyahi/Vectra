@@ -27,8 +27,8 @@ pub fn caption_button<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     button(
         container(icon(glyph, 12.0))
-            .width(Length::Fixed(42.0))
-            .height(Length::Fixed(34.0))
+            .width(Length::Fixed(46.0))
+            .height(Length::Fixed(46.0))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center),
     )
@@ -39,12 +39,12 @@ pub fn caption_button<'a, M: Clone + 'a>(
         let (bg, fg) = match (hot, close) {
             (false, _) => (Color::TRANSPARENT, t.text_secondary),
             (true, false) => (t.bg_hover, t.text_primary),
-            (true, true) => (t.danger_text, Color::WHITE),
+            (true, true) => (t.close_hover_bg, Color::WHITE),
         };
         button::Style {
             background: Some(Background::Color(bg)),
             border: Border {
-                radius: Radius::from(if hot { 6.0 } else { 0.0 }),
+                radius: Radius::from(0.0),
                 ..Default::default()
             },
             text_color: fg,
@@ -175,13 +175,13 @@ pub fn shell<'a, M: Clone + 'a>(
         .height(Length::Fixed(46.0))
         .padding(Padding {
             top: 0.0,
-            right: 8.0,
+            right: 0.0,
             bottom: 0.0,
             left: 16.0,
         })
         .align_y(Alignment::Center);
 
-    let canvas = container(
+    let canvas_inner = container(
         styled_scrollable(
             container(body).width(Length::Fill).padding(Padding {
                 top: 22.0,
@@ -199,18 +199,41 @@ pub fn shell<'a, M: Clone + 'a>(
     .style(move |_| container::Style {
         background: Some(Background::Color(t.bg_canvas)),
         border: Border {
-            color: t.border_canvas,
-            width: 1.0,
             radius: Radius {
                 top_left: RADIUS_CANVAS_TOP_LEFT,
                 top_right: 0.0,
                 bottom_right: 0.0,
                 bottom_left: 0.0,
             },
+            ..Default::default()
         },
         text_color: Some(t.text_primary),
         ..Default::default()
     });
+
+    // Top-left only 1px seam avoids redundant double right/bottom inset borders against `base`.
+    let canvas = container(canvas_inner)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(Padding {
+            top: 1.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 1.0,
+        })
+        .style(move |_| container::Style {
+            background: Some(Background::Color(t.border_canvas)),
+            border: Border {
+                radius: Radius {
+                    top_left: RADIUS_CANVAS_TOP_LEFT + 1.0,
+                    top_right: 0.0,
+                    bottom_right: 0.0,
+                    bottom_left: 0.0,
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        });
 
     let base = container(
         column![topbar_wrap, row![sidebar, canvas].height(Length::Fill)]

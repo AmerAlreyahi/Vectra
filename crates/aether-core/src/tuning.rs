@@ -101,9 +101,23 @@ impl VfPoint {
 }
 
 /// Validated, voltage-sorted V-F curve.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct VfCurve {
     points: Vec<VfPoint>,
+}
+
+impl<'de> Deserialize<'de> for VfCurve {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct Raw {
+            points: Vec<VfPoint>,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        VfCurve::new(raw.points).map_err(serde::de::Error::custom)
+    }
 }
 
 impl VfCurve {
@@ -209,9 +223,23 @@ pub struct FanCurvePoint {
 }
 
 /// Monotonically sorted fan curve with piecewise linear interpolation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FanCurve {
     points: Vec<FanCurvePoint>,
+}
+
+impl<'de> Deserialize<'de> for FanCurve {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct Raw {
+            points: Vec<FanCurvePoint>,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        FanCurve::new(raw.points).map_err(serde::de::Error::custom)
+    }
 }
 
 impl FanCurve {
@@ -235,7 +263,9 @@ impl FanCurve {
 
     /// Interpolate raw target duty percentage for a given temperature in °C.
     pub fn target_duty(&self, temp_c: f32) -> f32 {
-        let first = self.points[0];
+        let Some(&first) = self.points.first() else {
+            return 0.0;
+        };
         if temp_c <= f32::from(first.temp_c) {
             return f32::from(first.duty_pct);
         }
@@ -396,5 +426,37 @@ impl GpuTuningRequest {
             FanMode::Auto,
             None,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fan_curve_and_vf_curve_validate_bounds() {
+        assert!(FanCurve::new(vec![]).is_err());
+        assert!(
+            FanCurve::new(vec![FanCurvePoint {
+                temp_c: 40,
+                duty_pct: 50,
+            }])
+            .is_err()
+        );
+        assert!(VfCurve::new(vec![]).is_err());
+        assert!(
+            VfCurve::new(vec![
+                VfPoint {
+                    voltage_uv: 100,
+                    freq_khz: 1_000_000,
+                },
+                VfPoint {
+                    voltage_uv: 800_000,
+                    freq_khz: 1_500_000,
+                },
+            ])
+            .is_err()
+        );
+        assert_eq!(FanCurve::balanced_default().target_duty(45.0), 35.0);
     }
 }

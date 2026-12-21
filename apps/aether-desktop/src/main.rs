@@ -51,8 +51,9 @@ fn main() -> iced::Result {
                 .then(|| p[1].parse::<f32>().ok())
                 .flatten()
         })
+        .filter(|v| v.is_finite())
         .unwrap_or(1220.0)
-        .max(980.0);
+        .clamp(980.0, 7680.0);
     let win_h = args
         .windows(2)
         .find_map(|p| {
@@ -60,8 +61,9 @@ fn main() -> iced::Result {
                 .then(|| p[1].parse::<f32>().ok())
                 .flatten()
         })
+        .filter(|v| v.is_finite())
         .unwrap_or(730.0)
-        .max(620.0);
+        .clamp(620.0, 4320.0);
     let initial_settings_tab = args.windows(2).find_map(|p| {
         (p[0] == "--settings-tab").then_some(match p[1].as_str() {
             "about" => messages::SettingsTab::About,

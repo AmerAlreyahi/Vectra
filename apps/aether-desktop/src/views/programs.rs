@@ -3,7 +3,7 @@
 use aether_core::OverlayState;
 use aether_ui_kit::{
     MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, divider, inter_weight, matte_input,
-    pill_tab, rounded_dropdown, section_kicker, status_pill, styled_scrollable,
+    pill_tab, rounded_dropdown, section_kicker, status_pill,
 };
 use iced::border::Radius;
 use iced::font::Weight;
@@ -277,9 +277,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             }
             list_items.push(r);
         }
-        styled_scrollable(column(list_items).spacing(10).width(Length::Fill), t)
-            .height(Length::Fixed(340.0))
-            .into()
+        column(list_items).spacing(10).width(Length::Fill).into()
     };
 
     column![

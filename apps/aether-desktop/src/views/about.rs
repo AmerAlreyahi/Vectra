@@ -168,7 +168,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .spacing(12)
     .align_y(Alignment::Center);
 
-    let avatar = container(text("A").size(14).color(Color::WHITE))
+    let avatar = container(text("A").size(14).color(t.accent_fg))
         .width(Length::Fixed(34.0))
         .height(Length::Fixed(34.0))
         .align_x(Alignment::Center)

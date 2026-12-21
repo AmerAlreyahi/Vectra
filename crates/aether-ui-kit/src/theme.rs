@@ -77,8 +77,11 @@ impl MatteThemeKind {
                 text_muted: rgb(0x8E, 0x9D, 0xB5),
                 accent: rgb(0x3B, 0x82, 0xF6),
                 accent_solid: rgb(0x25, 0x63, 0xEB),
+                accent_hover: rgb(0x1D, 0x4E, 0xD8),
+                accent_fg: Color::WHITE,
                 accent_soft: rgba(0x3B, 0x82, 0xF6, 0.16),
                 accent_text: rgb(0x60, 0xA5, 0xFA),
+                close_hover_bg: rgb(0xC4, 0x2B, 0x1C),
                 success_bg: rgba(0x22, 0xC5, 0x5E, 0.14),
                 success_text: rgb(0x4A, 0xDE, 0x80),
                 success_dot: rgb(0x22, 0xC5, 0x5E),
@@ -98,16 +101,19 @@ impl MatteThemeKind {
                 bg_active_nav: rgb(0xE8, 0xEC, 0xF2),
                 bg_active_row: rgb(0xEF, 0xF6, 0xFF),
                 border_canvas: rgb(0xE2, 0xE7, 0xEE),
-                border_card: rgb(0xE6, 0xEB, 0xF2),
-                border_subtle: rgb(0xEF, 0xF3, 0xF8),
-                border_input: rgb(0xD8, 0xDF, 0xE9),
+                border_card: rgb(0xD5, 0xDC, 0xE6),
+                border_subtle: rgb(0xE8, 0xED, 0xF4),
+                border_input: rgb(0xCB, 0xD5, 0xE1),
                 text_primary: rgb(0x0F, 0x17, 0x2A),
                 text_secondary: rgb(0x47, 0x55, 0x69),
-                text_muted: rgb(0x64, 0x74, 0x8B),
+                text_muted: rgb(0x47, 0x55, 0x69),
                 accent: rgb(0x25, 0x63, 0xEB),
                 accent_solid: rgb(0x25, 0x63, 0xEB),
+                accent_hover: rgb(0x1D, 0x4E, 0xD8),
+                accent_fg: Color::WHITE,
                 accent_soft: rgb(0xDB, 0xEA, 0xFE),
                 accent_text: rgb(0x1D, 0x4E, 0xD8),
+                close_hover_bg: rgb(0xC4, 0x2B, 0x1C),
                 success_bg: rgb(0xDC, 0xFC, 0xE7),
                 success_text: rgb(0x15, 0x80, 0x3D),
                 success_dot: rgb(0x16, 0xA3, 0x4A),
@@ -134,9 +140,12 @@ impl MatteThemeKind {
                 text_secondary: rgb(0xA1, 0xA1, 0xAA),
                 text_muted: rgb(0x96, 0x96, 0xA0),
                 accent: rgb(0x38, 0xBD, 0xF8),
-                accent_solid: rgb(0x02, 0x84, 0xC7),
+                accent_solid: rgb(0x03, 0x69, 0xA1),
+                accent_hover: rgb(0x07, 0x59, 0x85),
+                accent_fg: Color::WHITE,
                 accent_soft: rgba(0x38, 0xBD, 0xF8, 0.15),
                 accent_text: rgb(0x38, 0xBD, 0xF8),
+                close_hover_bg: rgb(0xC4, 0x2B, 0x1C),
                 success_bg: rgba(0x22, 0xC5, 0x5E, 0.14),
                 success_text: rgb(0x4A, 0xDE, 0x80),
                 success_dot: rgb(0x22, 0xC5, 0x5E),
@@ -163,14 +172,17 @@ impl MatteThemeKind {
                 text_secondary: rgb(0xAA, 0xB4, 0xC5),
                 text_muted: rgb(0x9C, 0xA8, 0xBC),
                 accent: rgb(0x88, 0xC0, 0xD0),
-                accent_solid: rgb(0x5E, 0x81, 0xAC),
+                accent_solid: rgb(0x88, 0xC0, 0xD0),
+                accent_hover: rgb(0x9E, 0xCE, 0xDC),
+                accent_fg: rgb(0x0E, 0x14, 0x1B),
                 accent_soft: rgba(0x88, 0xC0, 0xD0, 0.16),
                 accent_text: rgb(0x88, 0xC0, 0xD0),
+                close_hover_bg: rgb(0xC4, 0x2B, 0x1C),
                 success_bg: rgba(0xA3, 0xBE, 0x8C, 0.18),
                 success_text: rgb(0xA3, 0xBE, 0x8C),
                 success_dot: rgb(0xA3, 0xBE, 0x8C),
                 danger_bg: rgba(0xBF, 0x61, 0x6A, 0.20),
-                danger_text: rgb(0xE0, 0x82, 0x8B),
+                danger_text: rgb(0xF0, 0x9B, 0xA2),
                 warn_text: rgb(0xEB, 0xCB, 0x8B),
                 pill_bg: rgba(0xEC, 0xEF, 0xF4, 0.09),
                 is_dark: true,
@@ -192,9 +204,12 @@ impl MatteThemeKind {
                 text_secondary: rgb(0x94, 0xA8, 0xA1),
                 text_muted: rgb(0x88, 0xA3, 0x9A),
                 accent: rgb(0x10, 0xB9, 0x81),
-                accent_solid: rgb(0x05, 0x96, 0x69),
+                accent_solid: rgb(0x04, 0x78, 0x57),
+                accent_hover: rgb(0x06, 0x5F, 0x46),
+                accent_fg: Color::WHITE,
                 accent_soft: rgba(0x10, 0xB9, 0x81, 0.16),
                 accent_text: rgb(0x34, 0xD3, 0x99),
+                close_hover_bg: rgb(0xC4, 0x2B, 0x1C),
                 success_bg: rgba(0x10, 0xB9, 0x81, 0.16),
                 success_text: rgb(0x34, 0xD3, 0x99),
                 success_dot: rgb(0x10, 0xB9, 0x81),
@@ -221,9 +236,12 @@ impl MatteThemeKind {
                 text_secondary: rgb(0xB2, 0xA7, 0x99),
                 text_muted: rgb(0xA8, 0x9C, 0x8E),
                 accent: rgb(0xF5, 0x9E, 0x0B),
-                accent_solid: rgb(0xD9, 0x77, 0x06),
+                accent_solid: rgb(0xF5, 0x9E, 0x0B),
+                accent_hover: rgb(0xFB, 0xBF, 0x24),
+                accent_fg: rgb(0x12, 0x0F, 0x0A),
                 accent_soft: rgba(0xF5, 0x9E, 0x0B, 0.16),
                 accent_text: rgb(0xFB, 0xBF, 0x24),
+                close_hover_bg: rgb(0xC4, 0x2B, 0x1C),
                 success_bg: rgba(0x22, 0xC5, 0x5E, 0.14),
                 success_text: rgb(0x4A, 0xDE, 0x80),
                 success_dot: rgb(0x22, 0xC5, 0x5E),
@@ -257,8 +275,11 @@ pub struct PaletteTokens {
     pub text_muted: Color,
     pub accent: Color,
     pub accent_solid: Color,
+    pub accent_hover: Color,
+    pub accent_fg: Color,
     pub accent_soft: Color,
     pub accent_text: Color,
+    pub close_hover_bg: Color,
     pub success_bg: Color,
     pub success_text: Color,
     pub success_dot: Color,
@@ -321,5 +342,69 @@ pub const fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color {
         g: (g as f32) / 255.0,
         b: (b as f32) / 255.0,
         a,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn relative_luminance(c: Color) -> f32 {
+        let lin = |v: f32| {
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+
+    fn contrast(a: Color, b: Color) -> f32 {
+        let la = relative_luminance(a);
+        let lb = relative_luminance(b);
+        let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    fn blend(fg: Color, bg: Color) -> Color {
+        let a = fg.a;
+        Color {
+            r: fg.r * a + bg.r * (1.0 - a),
+            g: fg.g * a + bg.g * (1.0 - a),
+            b: fg.b * a + bg.b * (1.0 - a),
+            a: 1.0,
+        }
+    }
+
+    #[test]
+    fn all_themes_meet_wcag_aa_button_and_close_contrast() {
+        for kind in MatteThemeKind::ALL {
+            let t = kind.tokens();
+            assert!(
+                contrast(t.accent_fg, t.accent_solid) >= 4.5,
+                "{:?} primary resting failed AA",
+                kind
+            );
+            assert!(
+                contrast(t.accent_fg, t.accent_hover) >= 4.5,
+                "{:?} primary hover failed AA",
+                kind
+            );
+            assert!(
+                contrast(Color::WHITE, t.close_hover_bg) >= 4.5,
+                "{:?} close hover failed AA",
+                kind
+            );
+            let danger_bg = blend(t.danger_bg, t.bg_card);
+            assert!(
+                contrast(t.danger_text, danger_bg) >= 4.5,
+                "{:?} danger_text on danger_bg failed AA",
+                kind
+            );
+        }
+        let light = MatteThemeKind::CaLight.tokens();
+        assert!(contrast(light.text_muted, light.bg_frame) >= 4.5);
+        assert!(contrast(light.text_muted, light.pill_bg) >= 4.5);
     }
 }

@@ -518,6 +518,7 @@ mod win {
                 id,
                 ..GpuTelemetry::default()
             };
+            let mut any_ok = false;
 
             if let Ok(func) = self.resolve::<GetThermalSettingsFn>(
                 NVAPI_GPU_GET_THERMAL_SETTINGS,
@@ -531,6 +532,7 @@ mod win {
                 // SAFETY: `settings` matches NVAPI v2 struct layout and version encoding.
                 if unsafe { func(gpu, 0, &mut settings) } == NVAPI_OK && settings.count > 0 {
                     tel.temperature_c = settings.sensor[0].current_temp as f32;
+                    any_ok = true;
                 }
             }
 
@@ -546,6 +548,7 @@ mod win {
                 // SAFETY: `pstates` matches NVAPI v1 layout and version encoding.
                 if unsafe { func(gpu, &mut pstates) } == NVAPI_OK {
                     tel.utilization_pct = pstates.utilization[0].percentage.min(100) as f32;
+                    any_ok = true;
                 }
             }
 
@@ -562,6 +565,7 @@ mod win {
                 if unsafe { func(gpu, &mut clocks) } == NVAPI_OK {
                     tel.core_clock_mhz = clocks.domain[0].frequency_khz / 1000;
                     tel.mem_clock_mhz = clocks.domain[4].frequency_khz / 1000;
+                    any_ok = true;
                 }
             }
 
@@ -577,9 +581,13 @@ mod win {
                 // SAFETY: `coolers` matches NVAPI v3 layout and version encoding.
                 if unsafe { func(gpu, 0, &mut coolers) } == NVAPI_OK && coolers.count > 0 {
                     tel.fan_duty_pct = coolers.cooler[0].current_level.clamp(0, 100) as u8;
+                    any_ok = true;
                 }
             }
 
+            if !any_ok {
+                return Err(HalError::DeviceResetTdr);
+            }
             Ok(tel)
         }
 
