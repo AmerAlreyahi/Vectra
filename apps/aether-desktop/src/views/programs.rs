@@ -2,10 +2,11 @@
 
 use aether_core::OverlayState;
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, divider, matte_input, pill_tab,
-    rounded_dropdown, section_kicker, status_pill, styled_scrollable,
+    MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, divider, inter_weight, matte_input,
+    pill_tab, rounded_dropdown, section_kicker, status_pill, styled_scrollable,
 };
 use iced::border::Radius;
+use iced::font::Weight;
 use iced::widget::{column, container, image, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
@@ -25,6 +26,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         column![
             text(format!("{total} Programs"))
                 .size(24)
+                .font(inter_weight(Weight::Semibold))
                 .color(t.text_primary),
             text(
                 "Manage running apps and installed games. Excluded apps never receive the overlay."

@@ -1,16 +1,20 @@
 //! Reusable solid matte widgets with always-rounded corners.
 
 use iced::border::Radius;
+use iced::font::Weight;
 use iced::widget::{
     button, column, container, pick_list, row, scrollable, slider, stack, text, text_input,
 };
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
-use crate::theme::{MONO_FONT, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL};
+use crate::theme::{
+    MONO_FONT, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL, inter_weight, mono_weight,
+};
 
 pub fn section_kicker<'a, M: 'a>(label: &'a str, t: PaletteTokens) -> Element<'a, M> {
     text(label.to_ascii_uppercase())
-        .size(11)
+        .size(10.5)
+        .font(inter_weight(Weight::Semibold))
         .color(t.text_muted)
         .into()
 }
@@ -136,7 +140,10 @@ pub fn kpi_card<'a, M: 'a>(
             .align_y(Alignment::Center)
             .spacing(6)
             .width(Length::Fill),
-            text(value).size(24).font(MONO_FONT).color(value_color),
+            text(value)
+                .size(24)
+                .font(mono_weight(Weight::Semibold))
+                .color(value_color),
             bar,
         ]
         .spacing(10)
@@ -595,33 +602,89 @@ pub fn matte_slider_state<'a, M>(
 where
     M: Clone + 'a,
 {
-    let active_color = if enabled { t.accent } else { t.border_input };
-    let handle_color = if enabled { t.accent } else { t.text_muted };
-    slider(range, value, move |v| {
-        on_change(if enabled { v } else { value })
-    })
-    .step(step)
-    .height(18)
-    .style(move |_, _| slider::Style {
-        rail: slider::Rail {
-            backgrounds: (
-                Background::Color(active_color),
-                Background::Color(t.pill_bg),
-            ),
-            width: 4.0,
-            border: Border {
-                radius: Radius::from(RADIUS_PILL),
+    if !enabled {
+        let min = *range.start() as f32;
+        let max = *range.end() as f32;
+        let frac = if (max - min).abs() > f32::EPSILON {
+            ((value as f32 - min) / (max - min)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let left_p = (frac * 100.0).round() as u16;
+        let right_p = 100_u16.saturating_sub(left_p);
+        let handle = container(text(""))
+            .width(Length::Fixed(13.0))
+            .height(Length::Fixed(13.0))
+            .style(move |_| container::Style {
+                background: Some(Background::Color(t.text_muted)),
+                border: Border {
+                    color: t.bg_card,
+                    width: 2.0,
+                    radius: Radius::from(RADIUS_PILL),
+                },
                 ..Default::default()
+            });
+        let left_track = container(text(""))
+            .width(if left_p == 0 {
+                Length::Fixed(0.0)
+            } else {
+                Length::FillPortion(left_p)
+            })
+            .height(Length::Fixed(4.0))
+            .style(move |_| container::Style {
+                background: Some(Background::Color(t.border_input)),
+                border: Border {
+                    radius: Radius::from(RADIUS_PILL),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        let right_track = container(text(""))
+            .width(if right_p == 0 {
+                Length::Fixed(0.0)
+            } else {
+                Length::FillPortion(right_p)
+            })
+            .height(Length::Fixed(4.0))
+            .style(move |_| container::Style {
+                background: Some(Background::Color(t.pill_bg)),
+                border: Border {
+                    radius: Radius::from(RADIUS_PILL),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        return container(
+            row![left_track, handle, right_track]
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
+        )
+        .height(Length::Fixed(18.0))
+        .align_y(Alignment::Center)
+        .width(Length::Fill)
+        .into();
+    }
+
+    slider(range, value, on_change)
+        .step(step)
+        .height(18)
+        .style(move |_, _| slider::Style {
+            rail: slider::Rail {
+                backgrounds: (Background::Color(t.accent), Background::Color(t.pill_bg)),
+                width: 4.0,
+                border: Border {
+                    radius: Radius::from(RADIUS_PILL),
+                    ..Default::default()
+                },
             },
-        },
-        handle: slider::Handle {
-            shape: slider::HandleShape::Circle { radius: 7.0 },
-            background: Background::Color(handle_color),
-            border_width: 2.0,
-            border_color: t.bg_card,
-        },
-    })
-    .into()
+            handle: slider::Handle {
+                shape: slider::HandleShape::Circle { radius: 7.0 },
+                background: Background::Color(t.accent),
+                border_width: 2.0,
+                border_color: t.bg_card,
+            },
+        })
+        .into()
 }
 
 pub fn matte_input<'a, M: Clone + 'a>(

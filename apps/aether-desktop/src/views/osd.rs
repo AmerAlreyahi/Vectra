@@ -3,11 +3,11 @@
 use aether_core::{OsdPaletteId, OsdPosition};
 use aether_ui_kit::{
     DragReorderList, Icon, MONO_FONT, PaletteTokens, RADIUS_CONTROL, RADIUS_PILL, btn_primary,
-    btn_secondary, card, color_pill_state, icon, matte_input, matte_slider, pill_tab,
-    rounded_dropdown, rounded_switch, section_kicker, seg_btn, segmented_bar, styled_scrollable,
-    subtle_card,
+    btn_secondary, card, icon, inter_weight, matte_input, matte_slider, pill_tab, rounded_dropdown,
+    rounded_switch, section_kicker, seg_btn, segmented_bar, styled_scrollable, subtle_card,
 };
 use iced::border::Radius;
+use iced::font::Weight;
 use iced::widget::{button, canvas, column, container, row, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
@@ -25,7 +25,10 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let header = row![
         column![
-            text("OSD & Sensors").size(24).color(t.text_primary),
+            text("OSD & Sensors")
+                .size(24)
+                .font(inter_weight(Weight::Semibold))
+                .color(t.text_primary),
             text("Toggle hardware sensors by device, drag to arrange overlay rows, and style your live in-game HUD.")
                 .size(13)
                 .color(t.text_secondary),
@@ -72,14 +75,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let fmt_opt = |opt: Option<String>| opt.unwrap_or_else(|| "—".into());
     let gpu_line = format!(
         "{}   {}   {}   {}",
-        fmt_opt(temp.map(|v| format!("{v:.0} C"))),
+        fmt_opt(temp.map(|v| format!("{v:.0} °C"))),
         fmt_opt(util.map(|v| format!("{v:.0}%"))),
         fmt_opt(clk.map(|v| format!("{v} MHz"))),
         fmt_opt(pwr.map(|v| format!("{v:.0} W"))),
     );
     let vram_line = fmt_opt(vram.map(|v| format!("{v} MB")));
     let cpu_line = if let Some(ct) = cpu_t {
-        format!("{ct:.0} C   {cpu_util:.0}%")
+        format!("{ct:.0} °C   {cpu_util:.0}%")
     } else if ram_used > 0.0 {
         format!("{cpu_util:.0}%   {ram_used:.1} GB RAM")
     } else {
@@ -591,10 +594,6 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             } else {
                 sel.unit.as_str()
             };
-            let swatch_btn = |hex: &'static str, color: Color, pal: OsdPaletteId| {
-                let active = app.config.osd.palette == pal;
-                color_pill_state(hex, color, active, Message::SetOsdPalette(pal), t)
-            };
             column![
                 text(&sel.name).size(15).color(t.text_primary),
                 text(format!("Source: {src_label} · Unit: {unit_lbl}"))
@@ -626,41 +625,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 ]
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
-                column![
-                    text("OSD Palette").size(12).color(t.text_secondary),
-                    iced::widget::Row::with_children(vec![
-                        swatch_btn(
-                            "Aether",
-                            Color::from_rgb8(0x60, 0xA5, 0xFA),
-                            OsdPaletteId::Aether
-                        ),
-                        swatch_btn(
-                            "RTSS",
-                            Color::from_rgb8(0xFF, 0x9F, 0x43),
-                            OsdPaletteId::ClassicRtss
-                        ),
-                        swatch_btn(
-                            "Mono",
-                            Color::from_rgb8(0x94, 0xA3, 0xB8),
-                            OsdPaletteId::Monochrome
-                        ),
-                        swatch_btn(
-                            "Tactical",
-                            Color::from_rgb8(0x34, 0xD3, 0x99),
-                            OsdPaletteId::Tactical
-                        ),
-                        swatch_btn(
-                            "Amber",
-                            Color::from_rgb8(0xFB, 0xBF, 0x24),
-                            OsdPaletteId::AmberPro
-                        ),
-                    ])
-                    .spacing(6)
-                    .wrap(),
-                ]
-                .spacing(5),
+                subtle_card(
+                    text("OSD color palette is configured in the OSD Theme strip above.")
+                        .size(11)
+                        .color(t.text_muted),
+                    t,
+                ),
             ]
-            .spacing(10)
+            .spacing(12)
             .width(Length::Fill)
             .into()
         }
@@ -836,7 +808,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .collect();
 
             column![
-                text("Drag the left grip (::) or use arrows to reorder OSD rows.")
+                text("Drag row headers or use arrows to reorder OSD rows.")
                     .size(11)
                     .color(t.text_muted),
                 DragReorderList::new(row_items, 8.0, t, Message::ReorderOsdGroup),

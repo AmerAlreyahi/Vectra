@@ -1,7 +1,8 @@
 //! Centered studio About page modeled after Nyra's layout (100% original MIT/Apache-2.0 code).
 
-use aether_ui_kit::{Icon, MONO_FONT, PaletteTokens, RADIUS_PILL, icon};
+use aether_ui_kit::{Icon, MONO_FONT, PaletteTokens, RADIUS_PILL, icon, inter_weight};
 use iced::border::Radius;
+use iced::font::Weight;
 use iced::widget::{button, canvas, column, container, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Point, Rectangle};
 
@@ -145,13 +146,16 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .width(Length::Fixed(160.0))
     .height(Length::Fixed(140.0));
 
+    let os_label = match std::env::consts::OS {
+        "windows" => "Windows",
+        "linux" => "Linux",
+        "macos" => "macOS",
+        other => other,
+    };
     let pills = row![
         info_pill(format!("v{}", env!("CARGO_PKG_VERSION")), t),
         info_pill("MIT OR Apache-2.0".into(), t),
-        info_pill(
-            format!("{} · {}", std::env::consts::OS, app.backend_label()),
-            t
-        ),
+        info_pill(format!("{os_label} · {}", app.backend_label()), t),
     ]
     .spacing(8)
     .align_y(Alignment::Center);
@@ -241,13 +245,20 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     container(
         column![
             emblem,
-            text("Aether").size(32).color(t.text_primary),
+            text("Aether")
+                .size(32)
+                .font(inter_weight(Weight::Bold))
+                .color(t.text_primary),
             text("Open-source GPU tuning, curves, telemetry, and game-only HUD overlay.")
                 .size(14)
                 .color(t.text_secondary),
             pills,
             links,
             creator,
+            text(app.diagnostics_line())
+                .size(11)
+                .font(MONO_FONT)
+                .color(t.text_muted),
         ]
         .spacing(14)
         .align_x(Alignment::Center),

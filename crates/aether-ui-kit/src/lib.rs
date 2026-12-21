@@ -11,9 +11,10 @@ pub use drag_list::{DragReorderList, compute_drop_index, move_item};
 pub use icons::{
     INTER_FONT, INTER_FONT_BYTES, Icon, JETBRAINS_MONO_BYTES, LUCIDE_FONT, LUCIDE_FONT_BYTES, icon,
 };
-pub use shell::{NavItem, caption_button, shell};
+pub use shell::{NavItem, caption_button, resizable_frame, shell};
 pub use theme::{
     MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL,
+    inter_weight, mono_weight,
 };
 pub use widgets::{
     btn_primary, btn_primary_state, btn_secondary, card, color_pill, color_pill_state, divider,

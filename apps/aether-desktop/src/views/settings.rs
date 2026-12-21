@@ -4,9 +4,10 @@
 use aether_ui_kit::btn_primary;
 use aether_ui_kit::{
     MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CONTROL, btn_secondary, card, divider,
-    matte_slider, rounded_dropdown, rounded_switch, section_kicker, subtle_card,
+    inter_weight, matte_slider, rounded_dropdown, rounded_switch, section_kicker, subtle_card,
 };
 use iced::border::Radius;
+use iced::font::Weight;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
@@ -83,6 +84,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let header = column![
         text(format!("Settings  ›  {breadcrumb}"))
             .size(24)
+            .font(inter_weight(Weight::Semibold))
             .color(t.text_primary),
         text("Startup behavior, hardware safety, overlay flags, console themes, and diagnostics.")
             .size(13)

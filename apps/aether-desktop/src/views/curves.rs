@@ -1,12 +1,16 @@
 //! Curves view: interactive iced `canvas::Program` for V/F and Fan curves.
 
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, btn_primary, btn_primary_state, btn_secondary, card, pill_tab,
-    seg_btn, segmented_bar, subtle_card,
+    MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary, btn_primary_state, btn_secondary, card,
+    inter_weight, pill_tab, seg_btn, segmented_bar, subtle_card,
 };
+use iced::font::Weight;
 use iced::widget::canvas::{self, Action, Canvas, Event, Geometry, Path, Stroke};
 use iced::widget::{column, container, row, text};
-use iced::{Alignment, Color, Element, Length, Point, Rectangle, Renderer, keyboard, mouse};
+use iced::{
+    Alignment, Background, Border, Color, Element, Length, Padding, Point, Rectangle, Renderer,
+    keyboard, mouse,
+};
 
 use crate::state::{AetherApp, CurveDrawMode, CurveTab, Message};
 
@@ -378,7 +382,10 @@ impl canvas::Program<Message> for CurveCanvasProgram {
 pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
     let header = row![
         column![
-            text("Curves").size(24).color(t.text_primary),
+            text("Curves")
+                .size(24)
+                .font(inter_weight(Weight::Semibold))
+                .color(t.text_primary),
             text("Draw curves with Undervolt Assist, Freehand Brush, or Node Drag.")
                 .size(13)
                 .color(t.text_secondary),
@@ -484,45 +491,40 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .height(Length::Fixed(340.0));
 
     let ro = app.is_read_only_gpu();
+    let keycap = |k: &'static str, desc: &'static str| -> Element<'a, Message> {
+        row![
+            container(text(k).size(10.5).font(MONO_FONT).color(t.text_primary))
+                .padding(Padding::from([2, 6]))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(t.bg_input)),
+                    border: Border {
+                        color: t.border_input,
+                        width: 1.0,
+                        radius: iced::border::Radius::from(RADIUS_CONTROL - 3.0),
+                    },
+                    ..Default::default()
+                }),
+            text(desc).size(11).color(t.text_secondary),
+        ]
+        .spacing(5)
+        .align_y(Alignment::Center)
+        .into()
+    };
     let tip_row = match app.curve_tab {
         CurveTab::Vf => row![
-            text("Drag  Move point")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
-            text("Shift + Drag  Shift all")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
-            text("Ctrl + Drag  Single")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
-            text("Scroll  ±5 MHz")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
-            text("Dbl-click  Flatten")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
+            keycap("Drag", "Move"),
+            keycap("Shift+Drag", "Shift all"),
+            keycap("Ctrl+Drag", "Single"),
+            keycap("Scroll", "±5 MHz"),
+            keycap("Dbl-click", "Flatten"),
         ]
-        .spacing(12),
+        .spacing(10),
         CurveTab::Fan => row![
-            text("Drag  Move fan node")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
-            text("Scroll  +/-2% duty")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
-            text("Hysteresis  Active in engine")
-                .size(11)
-                .font(MONO_FONT)
-                .color(t.text_secondary),
+            keycap("Drag", "Move node"),
+            keycap("Scroll", "±2% duty"),
+            keycap("Hysteresis", "Engine active"),
         ]
-        .spacing(12),
+        .spacing(10),
     };
 
     let tips = subtle_card(

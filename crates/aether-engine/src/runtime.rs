@@ -125,6 +125,19 @@ pub enum EngineEvent {
     Error(String),
 }
 
+static PANIC_SHUTDOWN: AtomicBool = AtomicBool::new(false);
+static PANIC_HOOK_ONCE: std::sync::Once = std::sync::Once::new();
+
+fn install_panic_restore_hook() {
+    PANIC_HOOK_ONCE.call_once(|| {
+        let prev = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            PANIC_SHUTDOWN.store(true, Ordering::SeqCst);
+            prev(info);
+        }));
+    });
+}
+
 struct FanRestoreGuard {
     gpu: Box<dyn GpuBackend>,
 }
@@ -575,6 +588,7 @@ fn run_worker(
     mut ft_rx: rtrb::Consumer<f32>,
     show_overlay_in_demo: bool,
 ) {
+    install_panic_restore_hook();
     let mut guard = FanRestoreGuard { gpu };
     let mut watchdog = OcWatchdog::new(lock_path, stability_window);
     if let WatchdogState::Tripped { reason } = watchdog.check_startup_lock() {
@@ -596,6 +610,9 @@ fn run_worker(
     let mut last_tick = Instant::now();
 
     loop {
+        if PANIC_SHUTDOWN.load(Ordering::Relaxed) {
+            break;
+        }
         match cmd_rx.recv_timeout(poll_interval) {
             Ok(EngineCmd::Shutdown) => break,
             Ok(EngineCmd::ApplyTuning(req)) => {

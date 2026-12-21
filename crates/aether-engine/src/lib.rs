@@ -75,6 +75,8 @@ mod tests {
             reboot_wd.check_startup_lock(),
             WatchdogState::Tripped { .. }
         ));
+        // Must refuse to re-arm while tripped until the user explicitly acknowledges.
+        assert!(reboot_wd.arm_before_apply("ignored", t0).is_err());
         reboot_wd.clear_after_user_ack().unwrap();
         assert!(!lock.exists());
     }

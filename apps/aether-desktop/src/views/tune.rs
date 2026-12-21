@@ -3,10 +3,11 @@
 use aether_core::LimitPriority;
 use aether_ui_kit::{
     MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary_state, btn_secondary, card, divider,
-    kpi_card, matte_slider_state, rounded_switch, section_kicker, seg_btn, segmented_bar,
-    status_pill,
+    inter_weight, kpi_card, matte_slider_state, rounded_switch, section_kicker, seg_btn,
+    segmented_bar, status_pill,
 };
 use iced::border::Radius;
+use iced::font::Weight;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
@@ -28,7 +29,10 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let header = row![
         column![
-            text("Tune").size(24).color(t.text_primary),
+            text("Tune")
+                .size(24)
+                .font(inter_weight(Weight::Semibold))
+                .color(t.text_primary),
             text("Live GPU telemetry, tuning profiles, clocks, limits, and fan control.")
                 .size(13)
                 .color(t.text_secondary),
@@ -342,7 +346,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     text(if app.config.settings.voltage_unlocked {
                         format!("{volt_off:+} mV")
                     } else {
-                        "Locked (unlock in Settings > GPU & Safety)".into()
+                        "Locked (unlock in Settings › GPU & Safety)".into()
                     })
                     .size(11)
                     .font(MONO_FONT)

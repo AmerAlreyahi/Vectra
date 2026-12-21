@@ -287,6 +287,20 @@ impl PaletteTokens {
 
 pub const MONO_FONT: Font = Font::with_name("JetBrains Mono");
 
+pub fn inter_weight(weight: iced::font::Weight) -> Font {
+    Font {
+        weight,
+        ..Font::with_name("Inter")
+    }
+}
+
+pub fn mono_weight(weight: iced::font::Weight) -> Font {
+    Font {
+        weight,
+        ..MONO_FONT
+    }
+}
+
 pub const RADIUS_CARD: f32 = 12.0;
 pub const RADIUS_CONTROL: f32 = 8.0;
 pub const RADIUS_PILL: f32 = 999.0;

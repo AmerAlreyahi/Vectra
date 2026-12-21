@@ -68,7 +68,14 @@ impl OcWatchdog {
     }
 
     /// Phase 1: Durably write and fsync `pending_oc.lock` before invoking the HAL.
+    /// Refuses to arm while a previous crash lock is still tripped and unacknowledged.
     pub fn arm_before_apply(&mut self, summary: &str, now: Instant) -> std::io::Result<()> {
+        if self.tripped {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "watchdog tripped: acknowledge safe-mode alert before applying tuning",
+            ));
+        }
         if let Some(parent) = self.lock_path.parent()
             && !parent.as_os_str().is_empty()
         {
@@ -79,7 +86,6 @@ impl OcWatchdog {
         file.sync_all()?;
         self.armed_since = Some(now);
         self.healthy_since = None;
-        self.tripped = false;
         Ok(())
     }
 

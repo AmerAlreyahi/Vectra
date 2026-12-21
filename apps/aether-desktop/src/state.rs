@@ -20,7 +20,8 @@ pub(crate) use crate::messages::{
 };
 pub(crate) use crate::sensors::{EXTRA_SENSORS, SensorEntry, default_sensors, make_sensor};
 pub(crate) use crate::state_helpers::{
-    id_to_theme, open_external_url, percent_encode, theme_to_id,
+    apply_osd_groups_to_sensors, build_github_issue_url, id_to_theme, open_external_url,
+    sync_sensors_to_osd_groups, theme_to_id, write_issue_report,
 };
 
 pub(crate) struct AetherApp {
@@ -30,6 +31,7 @@ pub(crate) struct AetherApp {
     pub(crate) snapshot: TelemetrySnapshot,
     pub(crate) active_view: ViewId,
     pub(crate) sidebar_collapsed: bool,
+    pub(crate) window_maximized: bool,
     pub(crate) theme: MatteThemeKind,
     pub(crate) status_toast: Option<String>,
     pub(crate) watchdog_banner: Option<String>,
@@ -174,6 +176,9 @@ impl AetherApp {
             .map(|p| p.fan_curve.clone())
             .unwrap_or_else(FanCurve::balanced_default);
 
+        let mut sensors = default_sensors();
+        apply_osd_groups_to_sensors(&config.osd.groups, &mut sensors);
+
         let mut app = Self {
             config,
             store,
@@ -181,6 +186,7 @@ impl AetherApp {
             snapshot,
             active_view: initial_view,
             sidebar_collapsed: false,
+            window_maximized: false,
             theme,
             status_toast: None,
             watchdog_banner: None,
@@ -194,7 +200,7 @@ impl AetherApp {
             osd_scene: OsdScene::Dark,
             inspector_tab: InspectorTab::Sensor,
             collapsed_cats: vec!["cpu".into(), "sys".into()],
-            sensors: default_sensors(),
+            sensors,
             selected_sensor_id: "gpu_temp".into(),
             sensor_filter: "all".into(),
             sensor_search: String::new(),
@@ -356,36 +362,14 @@ impl AetherApp {
     }
 
     pub(crate) fn export_issue_report(&self) -> Result<std::path::PathBuf, String> {
-        let dir = self
-            .store
-            .path()
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(std::env::temp_dir);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create report dir: {e}"))?;
-        let out_path = dir.join("aether-issue-report.md");
-        let kind = match self.issue_type {
-            IssueType::Bug => "Bug Report",
-            IssueType::Sensor => "GPU / Sensor",
-            IssueType::Feature => "Feature Request",
-        };
-        let title = if self.issue_title.trim().is_empty() {
-            "Untitled report"
-        } else {
-            self.issue_title.trim()
-        };
-        let diag = if self.attach_diagnostics {
-            format!("\n## Diagnostics\n- {}\n", self.diagnostics_line())
-        } else {
-            String::new()
-        };
-        let body = format!(
-            "# {title}\n\n**Type:** {kind}\n\n## Details\n{}\n{diag}",
-            self.issue_details.trim()
-        );
-        std::fs::write(&out_path, body).map_err(|e| format!("cannot write report: {e}"))?;
-        Ok(out_path)
+        write_issue_report(
+            self.store.path(),
+            self.issue_type,
+            &self.issue_title,
+            &self.issue_details,
+            self.attach_diagnostics,
+            &self.diagnostics_line(),
+        )
     }
 
     pub(crate) fn update(&mut self, msg: Message) {
@@ -443,23 +427,30 @@ impl AetherApp {
                             self.vf_curve = vf.clone();
                         }
                     }
+                    self.save_config_best_effort();
                 }
             }
             Message::ToggleProfilesLock => {
                 self.config.profiles_locked = !self.config.profiles_locked;
+                self.save_config_best_effort();
             }
             Message::CoreOffsetChanged(v) => {
-                if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
+                if !self.config.profiles_locked
+                    && let Ok(p) = self.config.profile_mut(self.config.active_profile_slot)
+                {
                     p.core_clock_offset_mhz = v;
                 }
             }
             Message::MemOffsetChanged(v) => {
-                if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
+                if !self.config.profiles_locked
+                    && let Ok(p) = self.config.profile_mut(self.config.active_profile_slot)
+                {
                     p.mem_clock_offset_mhz = v;
                 }
             }
             Message::VoltOffsetChanged(v) => {
-                if self.config.settings.voltage_unlocked
+                if !self.config.profiles_locked
+                    && self.config.settings.voltage_unlocked
                     && let Ok(p) = self.config.profile_mut(self.config.active_profile_slot)
                 {
                     p.core_voltage_offset_mv = Some(v);
@@ -467,7 +458,9 @@ impl AetherApp {
             }
             Message::PowerLimitChanged(v) => {
                 let link = self.link_limits;
-                if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
+                if !self.config.profiles_locked
+                    && let Ok(p) = self.config.profile_mut(self.config.active_profile_slot)
+                {
                     p.power_limit_pct = v;
                     if link {
                         p.temp_limit_c = (65 + ((v.saturating_sub(35)) * 26) / 80).clamp(65, 92);
@@ -475,29 +468,43 @@ impl AetherApp {
                 }
             }
             Message::TempLimitChanged(v) => {
-                if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
+                let link = self.link_limits;
+                if !self.config.profiles_locked
+                    && let Ok(p) = self.config.profile_mut(self.config.active_profile_slot)
+                {
                     p.temp_limit_c = v;
+                    if link {
+                        p.power_limit_pct =
+                            (35 + ((v.saturating_sub(65)) * 80) / 26).clamp(35, 115);
+                    }
                 }
             }
             Message::FanDutyChanged(v) => {
-                if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
+                if !self.config.profiles_locked
+                    && let Ok(p) = self.config.profile_mut(self.config.active_profile_slot)
+                {
                     p.fan_duty_pct = v;
                 }
             }
             Message::FpsLimitChanged(v) => {
-                if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
+                if !self.config.profiles_locked
+                    && let Ok(p) = self.config.profile_mut(self.config.active_profile_slot)
+                {
                     p.fps_limit = (v > 0).then_some(v);
                 }
             }
             Message::ToggleLinkLimits => self.link_limits = !self.link_limits,
             Message::SetLimitPriority(prio) => {
-                if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
+                if !self.config.profiles_locked
+                    && let Ok(p) = self.config.profile_mut(self.config.active_profile_slot)
+                {
                     p.priority = prio;
                 }
             }
             Message::SetFanModeKind(k) => self.fan_mode_kind = k,
             Message::ToggleStartupApply => {
                 self.config.settings.apply_at_startup = !self.config.settings.apply_at_startup;
+                self.save_config_best_effort();
             }
             Message::ResetTune => {
                 if let Ok(p) = self.config.profile_mut(self.config.active_profile_slot) {
@@ -623,6 +630,7 @@ impl AetherApp {
             Message::SetOsdPalette(p) => {
                 self.config.osd.palette = p;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::SetOsdPosition(pos) => {
                 self.config.osd.position = match pos.as_str() {
@@ -632,6 +640,7 @@ impl AetherApp {
                     _ => OsdPosition::TopLeft,
                 };
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::SetInspectorTab(tab) => self.inspector_tab = tab,
             Message::ToggleCategoryCollapse(cat) => {
@@ -649,7 +658,9 @@ impl AetherApp {
                         s.in_osd = target;
                     }
                 }
+                sync_sensors_to_osd_groups(&self.sensors, &mut self.config.osd.groups);
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::SetPollRateLabel(lbl) => {
                 let ms = match lbl.as_str() {
@@ -662,6 +673,7 @@ impl AetherApp {
                 if let Some(engine) = &self.engine {
                     let _ = engine.send(EngineCmd::SetPollInterval(Duration::from_millis(ms)));
                 }
+                self.save_config_best_effort();
             }
             Message::ExpandAllCategories => self.collapsed_cats.clear(),
             Message::CollapseAllCategories => {
@@ -678,7 +690,9 @@ impl AetherApp {
                 if let Some(s) = self.sensors.iter_mut().find(|s| s.id == id) {
                     s.in_osd = !s.in_osd;
                 }
+                sync_sensors_to_osd_groups(&self.sensors, &mut self.config.osd.groups);
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::ToggleSensorTray(id) => {
                 if let Some(s) = self.sensors.iter_mut().find(|s| s.id == id) {
@@ -697,42 +711,51 @@ impl AetherApp {
             Message::ReorderOsdGroup(from, to) => {
                 move_item(&mut self.config.osd.groups, from, to);
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::MoveOsdGroupDelta(idx, delta) => {
                 let len = self.config.osd.groups.len() as isize;
                 let target = (idx as isize + delta).clamp(0, len.saturating_sub(1)) as usize;
                 move_item(&mut self.config.osd.groups, idx, target);
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::ToggleOsdGroupDivider(idx) => {
                 if let Some(g) = self.config.osd.groups.get_mut(idx) {
                     g.divider_after = !g.divider_after;
                     self.sync_osd();
+                    self.save_config_best_effort();
                 }
             }
             Message::SetOsdOpacity(v) => {
                 self.config.osd.opacity_pct = v;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::SetOsdFontSize(v) => {
                 self.config.osd.font_size = v;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::SetOsdPadding(v) => {
                 self.config.osd.padding_px = v;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::SetOsdRadius(v) => {
                 self.config.osd.border_radius_px = v;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::ToggleOsdFill => {
                 self.config.osd.show_background = !self.config.osd.show_background;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::ToggleOsdShadow => {
                 self.config.osd.show_shadow = !self.config.osd.show_shadow;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::SetSensorFilter(f) => self.sensor_filter = f,
             Message::SetSensorSearch(s) => self.sensor_search = s,
@@ -942,31 +965,12 @@ impl AetherApp {
                 Err(e) => self.status_toast = Some(e),
             },
             Message::OpenGithubIssue => {
-                let kind = match self.issue_type {
-                    IssueType::Bug => "Bug",
-                    IssueType::Sensor => "GPU/Sensor",
-                    IssueType::Feature => "Feature",
-                };
-                let title = if self.issue_title.trim().is_empty() {
-                    format!("[{kind}] ")
-                } else {
-                    format!("[{kind}] {}", self.issue_title.trim())
-                };
-                let diag = if self.attach_diagnostics {
-                    format!("\n\nDiagnostics:\n{}", self.diagnostics_line())
-                } else {
-                    String::new()
-                };
-                let body = format!(
-                    "Aether v{}\nOS: {}\n\n{}{diag}",
-                    env!("CARGO_PKG_VERSION"),
-                    std::env::consts::OS,
-                    self.issue_details.trim()
-                );
-                let url = format!(
-                    "https://github.com/AmerAlreyahi/Vectra/issues/new?title={}&body={}",
-                    percent_encode(&title),
-                    percent_encode(&body)
+                let url = build_github_issue_url(
+                    self.issue_type,
+                    &self.issue_title,
+                    &self.issue_details,
+                    self.attach_diagnostics,
+                    &self.diagnostics_line(),
                 );
                 self.open_url(&url);
                 self.status_toast = Some("Opening GitHub issue page in your browser".into());
@@ -981,6 +985,9 @@ impl AetherApp {
                     self.sensors.push(make_sensor(
                         def.id, def.cat_id, def.name, def.source, def.unit, true, false,
                     ));
+                    sync_sensors_to_osd_groups(&self.sensors, &mut self.config.osd.groups);
+                    self.sync_osd();
+                    self.save_config_best_effort();
                     self.status_toast = Some(format!("Added {}", def.name));
                 }
             }
@@ -988,6 +995,7 @@ impl AetherApp {
             Message::WindowDrag
             | Message::WindowMinimize
             | Message::WindowToggleMaximize
+            | Message::WindowDragResize(_)
             | Message::WindowClose
             | Message::OpenExternalUrl(_) => {}
         }

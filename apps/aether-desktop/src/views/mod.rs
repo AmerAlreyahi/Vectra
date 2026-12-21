@@ -11,9 +11,10 @@ pub(crate) mod tune;
 
 use aether_ui_kit::{
     Icon, MONO_FONT, NavItem, PaletteTokens, RADIUS_PILL, btn_secondary, caption_button,
-    modal_overlay, shell, status_pill,
+    inter_weight, modal_overlay, resizable_frame, shell, status_pill,
 };
 use iced::border::Radius;
+use iced::font::Weight;
 use iced::widget::{button, canvas, column, container, mouse_area, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
@@ -138,7 +139,10 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     let left_brand = mouse_area(
         row![
             brand_icon,
-            text("Aether").size(13).color(t.text_primary),
+            text("Aether")
+                .size(13)
+                .font(inter_weight(Weight::Semibold))
+                .color(t.text_primary),
             ver_pill,
             gpu_chip,
         ]
@@ -154,7 +158,16 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
         drag_zone,
         row![
             caption_button(Icon::Minimise, false, Message::WindowMinimize, t),
-            caption_button(Icon::Maximise, false, Message::WindowToggleMaximize, t),
+            caption_button(
+                if app.window_maximized {
+                    Icon::Restore
+                } else {
+                    Icon::Maximise
+                },
+                false,
+                Message::WindowToggleMaximize,
+                t,
+            ),
             caption_button(Icon::Close, true, Message::WindowClose, t),
         ]
         .spacing(2)
@@ -276,13 +289,16 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     }
     body_col = body_col.push(main_view);
 
-    let base = shell(
-        topbar.into(),
-        nav_items,
-        footer_items,
-        app.sidebar_collapsed,
-        body_col.into(),
-        t,
+    let base = resizable_frame(
+        shell(
+            topbar.into(),
+            nav_items,
+            footer_items,
+            app.sidebar_collapsed,
+            body_col.into(),
+            t,
+        ),
+        Message::WindowDragResize,
     );
 
     if app.report_modal_open {

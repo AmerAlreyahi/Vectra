@@ -34,6 +34,34 @@ fn main() -> iced::Result {
     let daemon_mode = args.iter().any(|a| a == "--daemon");
     let live_overlay = args.iter().any(|a| a == "--live-overlay");
     let initial_view = parse_initial_view(&args);
+    let initial_theme = args.windows(2).find_map(|p| {
+        (p[0] == "--theme").then_some(match p[1].to_ascii_lowercase().as_str() {
+            "light" => aether_ui_kit::MatteThemeKind::CaLight,
+            "graphite" => aether_ui_kit::MatteThemeKind::Graphite,
+            "nordic" => aether_ui_kit::MatteThemeKind::Nordic,
+            "emerald" => aether_ui_kit::MatteThemeKind::Emerald,
+            "amber" => aether_ui_kit::MatteThemeKind::Amber,
+            _ => aether_ui_kit::MatteThemeKind::Obsidian,
+        })
+    });
+    let win_w = args
+        .windows(2)
+        .find_map(|p| {
+            (p[0] == "--width")
+                .then(|| p[1].parse::<f32>().ok())
+                .flatten()
+        })
+        .unwrap_or(1220.0)
+        .max(980.0);
+    let win_h = args
+        .windows(2)
+        .find_map(|p| {
+            (p[0] == "--height")
+                .then(|| p[1].parse::<f32>().ok())
+                .flatten()
+        })
+        .unwrap_or(730.0)
+        .max(620.0);
     let initial_settings_tab = args.windows(2).find_map(|p| {
         (p[0] == "--settings-tab").then_some(match p[1].as_str() {
             "about" => messages::SettingsTab::About,
@@ -119,6 +147,9 @@ fn main() -> iced::Result {
             if let Some(tab) = initial_inspector_tab {
                 app.inspector_tab = tab;
             }
+            if let Some(th) = initial_theme {
+                app.theme = th;
+            }
             app
         },
         update,
@@ -132,7 +163,7 @@ fn main() -> iced::Result {
     .theme(theme)
     .subscription(subscription)
     .window(iced::window::Settings {
-        size: Size::new(1220.0, 730.0),
+        size: Size::new(win_w, win_h),
         min_size: Some(Size::new(980.0, 620.0)),
         position: iced::window::Position::Centered,
         decorations: false,
@@ -149,7 +180,11 @@ fn update(app: &mut AetherApp, msg: Message) -> Task<Message> {
             iced::window::latest().and_then(|id| iced::window::minimize(id, true))
         }
         Message::WindowToggleMaximize => {
+            app.window_maximized = !app.window_maximized;
             iced::window::latest().and_then(iced::window::toggle_maximize)
+        }
+        Message::WindowDragResize(dir) => {
+            iced::window::latest().and_then(move |id| iced::window::drag_resize(id, dir))
         }
         Message::WindowClose => iced::window::latest().and_then(iced::window::close),
         Message::OpenExternalUrl(url) => {

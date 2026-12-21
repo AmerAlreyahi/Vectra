@@ -206,6 +206,7 @@ pub(crate) enum Message {
     WindowDrag,
     WindowMinimize,
     WindowToggleMaximize,
+    WindowDragResize(iced::window::Direction),
     WindowClose,
     OpenExternalUrl(String),
 }

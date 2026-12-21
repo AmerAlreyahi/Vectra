@@ -22,6 +22,15 @@ pub fn compute_drop_index(cursor_y: f32, list_top: f32, row_heights: &[f32]) -> 
     row_heights.len().saturating_sub(1)
 }
 
+fn grip_rect(b: Rectangle) -> Rectangle {
+    Rectangle {
+        x: b.x,
+        y: b.y,
+        width: (b.width - 88.0).max(36.0),
+        height: 34.0_f32.min(b.height),
+    }
+}
+
 /// Pure slice reorder helper (moves `from` index to `to` index).
 pub fn move_item<T>(items: &mut Vec<T>, from: usize, to: usize) {
     if from >= items.len() || to >= items.len() || from == to {
@@ -185,16 +194,11 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
         if let Event::Mouse(me) = event {
             match me {
                 mouse::Event::ButtonPressed(mouse::Button::Left) => {
-                    if let Some(pos) = cursor.position() {
-                        // Start dragging from the row header handle zone (leaving right 88px for action buttons).
+                    if let Some(pos) = cursor.position()
+                        && viewport.contains(pos)
+                    {
                         for (i, b) in bounds_list.iter().enumerate() {
-                            let grip_rect = Rectangle {
-                                x: b.x,
-                                y: b.y,
-                                width: (b.width - 88.0).max(36.0),
-                                height: 34.0_f32.min(b.height),
-                            };
-                            if grip_rect.contains(pos) {
+                            if grip_rect(*b).contains(pos) {
                                 state.dragging_idx = Some(i);
                                 state.hover_idx = Some(i);
                                 shell.capture_event();
@@ -215,10 +219,11 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
                 mouse::Event::ButtonReleased(mouse::Button::Left) => {
                     if let (Some(from), Some(to)) =
                         (state.dragging_idx.take(), state.hover_idx.take())
-                        && from != to
-                        && to < self.items.len()
                     {
-                        shell.publish((self.on_reorder)(from, to));
+                        shell.request_redraw();
+                        if from != to && to < self.items.len() {
+                            shell.publish((self.on_reorder)(from, to));
+                        }
                         shell.capture_event();
                         return;
                     }
@@ -253,16 +258,11 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
         if state.dragging_idx.is_some() {
             return mouse::Interaction::Grabbing;
         }
-        if let Some(pos) = cursor.position() {
+        if let Some(pos) = cursor.position()
+            && viewport.contains(pos)
+        {
             for child_layout in layout.children() {
-                let b = child_layout.bounds();
-                let grip_rect = Rectangle {
-                    x: b.x,
-                    y: b.y,
-                    width: 28.0,
-                    height: b.height,
-                };
-                if grip_rect.contains(pos) {
+                if grip_rect(child_layout.bounds()).contains(pos) {
                     return mouse::Interaction::Grab;
                 }
             }

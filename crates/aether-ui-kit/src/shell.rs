@@ -1,8 +1,9 @@
 //! Seamless matte frameless header + collapsible sidebar + full-width rounded inset canvas.
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, text};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
+use iced::widget::{button, column, container, mouse_area, row, stack, text};
+use iced::window::Direction;
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding, mouse};
 
 use crate::icons::{Icon, icon};
 use crate::theme::{PaletteTokens, RADIUS_CANVAS_TOP_LEFT, RADIUS_CONTROL, RADIUS_PILL};
@@ -211,7 +212,7 @@ pub fn shell<'a, M: Clone + 'a>(
         ..Default::default()
     });
 
-    container(
+    let base = container(
         column![topbar_wrap, row![sidebar, canvas].height(Length::Fill)]
             .width(Length::Fill)
             .height(Length::Fill),
@@ -227,6 +228,94 @@ pub fn shell<'a, M: Clone + 'a>(
         },
         text_color: Some(t.text_primary),
         ..Default::default()
-    })
+    });
+    base.into()
+}
+
+/// Wrap any frameless shell with invisible 5 px edge and corner resize strips.
+pub fn resizable_frame<'a, M: Clone + 'a>(
+    inner: Element<'a, M>,
+    on_resize: impl Fn(Direction) -> M + 'a,
+) -> Element<'a, M> {
+    const E: f32 = 5.0;
+    let strip = |w: Length, h: Length, dir: Direction, cur: mouse::Interaction| -> Element<'a, M> {
+        mouse_area(container(text("")).width(w).height(h))
+            .on_press(on_resize(dir))
+            .interaction(cur)
+            .into()
+    };
+
+    // Keep top-right corner clear of caption buttons by stopping top strip slightly short or letting
+    // 5px corners handle NW/NE; caption buttons are 34px tall centered in 46px header so >=6px gap sits above them.
+    let top = row![
+        strip(
+            Length::Fixed(E * 2.0),
+            Length::Fixed(E),
+            Direction::NorthWest,
+            mouse::Interaction::ResizingDiagonallyDown
+        ),
+        strip(
+            Length::Fill,
+            Length::Fixed(E),
+            Direction::North,
+            mouse::Interaction::ResizingVertically
+        ),
+        strip(
+            Length::Fixed(E * 2.0),
+            Length::Fixed(E),
+            Direction::NorthEast,
+            mouse::Interaction::ResizingDiagonallyUp
+        ),
+    ]
+    .width(Length::Fill);
+
+    let mid = row![
+        strip(
+            Length::Fixed(E),
+            Length::Fill,
+            Direction::West,
+            mouse::Interaction::ResizingHorizontally
+        ),
+        container(text("")).width(Length::Fill).height(Length::Fill),
+        strip(
+            Length::Fixed(E),
+            Length::Fill,
+            Direction::East,
+            mouse::Interaction::ResizingHorizontally
+        ),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill);
+
+    let bot = row![
+        strip(
+            Length::Fixed(E * 2.0),
+            Length::Fixed(E),
+            Direction::SouthWest,
+            mouse::Interaction::ResizingDiagonallyUp
+        ),
+        strip(
+            Length::Fill,
+            Length::Fixed(E),
+            Direction::South,
+            mouse::Interaction::ResizingVertically
+        ),
+        strip(
+            Length::Fixed(E * 2.0),
+            Length::Fixed(E),
+            Direction::SouthEast,
+            mouse::Interaction::ResizingDiagonallyDown
+        ),
+    ]
+    .width(Length::Fill);
+
+    stack![
+        inner,
+        column![top, mid, bot]
+            .width(Length::Fill)
+            .height(Length::Fill),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
