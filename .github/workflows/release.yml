@@ -71,10 +71,11 @@ jobs:
       - name: Compute SHA-256
         shell: pwsh
         run: |
-          Get-ChildItem dist\* | ForEach-Object {
+          $lines = Get-ChildItem dist\* -File | Where-Object Name -ne 'SHA256SUMS-windows.txt' | ForEach-Object {
             $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$h  $($_.Name)"
-          } | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
+          }
+          $lines | Out-File -Encoding ascii dist\SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist-windows
@@ -141,7 +142,10 @@ jobs:
           chmod +x appimagetool
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir "dist/aether-${VERSION}-x86_64.AppImage"
       - name: Compute SHA-256
-        run: (cd dist && sha256sum * > SHA256SUMS-linux.txt)
+        run: |
+          rm -f dist/SHA256SUMS-linux.txt
+          (cd dist && sha256sum * > /tmp/SHA256SUMS-linux.txt)
+          mv /tmp/SHA256SUMS-linux.txt dist/SHA256SUMS-linux.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist-linux
