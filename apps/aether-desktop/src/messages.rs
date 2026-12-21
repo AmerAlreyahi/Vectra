@@ -151,6 +151,7 @@ pub(crate) enum Message {
     SetSensorDisplayMode(String),
     ReorderOsdGroup(usize, usize),
     MoveOsdGroupDelta(usize, isize),
+    ToggleOsdGroupDivider(usize),
     SetOsdOpacity(u8),
     SetOsdFontSize(u8),
     SetOsdPadding(u8),

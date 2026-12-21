@@ -605,6 +605,34 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .into()
         }
         InspectorTab::Rows => {
+            let metric_label = |id: &str| -> &'static str {
+                match id {
+                    "gpu_temp" => "Temp",
+                    "gpu_hotspot" => "Hotspot",
+                    "gpu_usage" => "Usage",
+                    "gpu_clock" => "Core Clock",
+                    "gpu_power" => "Power",
+                    "gpu_volt" => "Voltage",
+                    "gpu_fan_pct" => "Fan %",
+                    "gpu_fan_rpm" => "Fan RPM",
+                    "vram" => "VRAM Usage",
+                    "vram_clock" => "VRAM Clock",
+                    "vram_temp" => "VRAM Temp",
+                    "sys_ram" => "System RAM",
+                    "cpu_temp" => "Package Temp",
+                    "cpu_usage" => "Usage",
+                    "cpu_power" => "Power",
+                    "cpu_clock" => "Clock",
+                    "fps" => "Framerate",
+                    "frametime" => "Frametime",
+                    "fps_1low" => "1% Low",
+                    "fps_01low" => "0.1% Low",
+                    "gpu_busy" => "GPU Busy",
+                    "net_down" => "Download",
+                    "clock_time" => "Time",
+                    _ => "Metric",
+                }
+            };
             let row_items: Vec<Element<'a, Message>> = app
                 .config
                 .osd
@@ -612,22 +640,99 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .iter()
                 .enumerate()
                 .map(|(i, g)| {
+                    let count = g.metrics.len();
+                    let label_pill =
+                        container(text(&g.label).size(11).font(MONO_FONT).color(t.accent_text))
+                            .padding(Padding::from([3, 8]))
+                            .style(move |_| container::Style {
+                                background: Some(Background::Color(t.bg_input)),
+                                border: Border {
+                                    color: t.border_card,
+                                    width: 1.0,
+                                    radius: Radius::from(6.0),
+                                },
+                                ..Default::default()
+                            });
+
+                    let chips: Vec<Element<'a, Message>> = g
+                        .metrics
+                        .iter()
+                        .map(|mid| {
+                            let is_sel = app.selected_sensor_id == *mid;
+                            button(
+                                row![
+                                    container(text(""))
+                                        .width(Length::Fixed(6.0))
+                                        .height(Length::Fixed(6.0))
+                                        .style(move |_| container::Style {
+                                            background: Some(Background::Color(if is_sel {
+                                                t.accent
+                                            } else {
+                                                t.text_muted
+                                            })),
+                                            border: Border {
+                                                radius: Radius::from(99.0),
+                                                ..Default::default()
+                                            },
+                                            ..Default::default()
+                                        }),
+                                    text(metric_label(mid)).size(11).color(if is_sel {
+                                        t.accent_text
+                                    } else {
+                                        t.text_primary
+                                    }),
+                                ]
+                                .spacing(6)
+                                .align_y(Alignment::Center),
+                            )
+                            .padding(Padding::from([4, 9]))
+                            .on_press(Message::SelectSensor(mid.clone()))
+                            .style(move |_, status| button::Style {
+                                background: Some(Background::Color(if is_sel {
+                                    t.bg_active_row
+                                } else if matches!(status, button::Status::Hovered) {
+                                    t.bg_hover
+                                } else {
+                                    t.bg_input
+                                })),
+                                border: Border {
+                                    color: if is_sel { t.accent } else { t.border_card },
+                                    width: 1.0,
+                                    radius: Radius::from(RADIUS_PILL),
+                                },
+                                text_color: t.text_primary,
+                                ..Default::default()
+                            })
+                            .into()
+                        })
+                        .collect();
+
                     subtle_card(
-                        row![
-                            text("::").size(13).font(MONO_FONT).color(t.text_muted),
-                            column![
-                                text(&g.label).size(12).font(MONO_FONT).color(t.accent_text),
-                                text(format!("{} metrics", g.metrics.len()))
-                                    .size(11)
-                                    .color(t.text_muted),
+                        column![
+                            row![
+                                text("::").size(13).font(MONO_FONT).color(t.text_muted),
+                                label_pill,
+                                text(format!("{count} active")).size(11).color(t.text_muted),
+                                container(text("")).width(Length::Fill),
+                                btn_secondary("^", Message::MoveOsdGroupDelta(i, -1), t),
+                                btn_secondary("v", Message::MoveOsdGroupDelta(i, 1), t),
                             ]
-                            .spacing(2)
+                            .spacing(7)
+                            .align_y(Alignment::Center)
                             .width(Length::Fill),
-                            btn_secondary("^", Message::MoveOsdGroupDelta(i, -1), t),
-                            btn_secondary("v", Message::MoveOsdGroupDelta(i, 1), t),
+                            iced::widget::Row::with_children(chips).spacing(6).wrap(),
+                            row![
+                                rounded_switch(
+                                    g.divider_after,
+                                    Message::ToggleOsdGroupDivider(i),
+                                    t,
+                                ),
+                                text("Divider below").size(11).color(t.text_secondary),
+                            ]
+                            .spacing(7)
+                            .align_y(Alignment::Center),
                         ]
-                        .spacing(8)
-                        .align_y(Alignment::Center)
+                        .spacing(9)
                         .width(Length::Fill),
                         t,
                     )

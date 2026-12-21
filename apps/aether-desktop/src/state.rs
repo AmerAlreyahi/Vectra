@@ -682,6 +682,12 @@ impl AetherApp {
                 move_item(&mut self.config.osd.groups, idx, target);
                 self.sync_osd();
             }
+            Message::ToggleOsdGroupDivider(idx) => {
+                if let Some(g) = self.config.osd.groups.get_mut(idx) {
+                    g.divider_after = !g.divider_after;
+                    self.sync_osd();
+                }
+            }
             Message::SetOsdOpacity(v) => {
                 self.config.osd.opacity_pct = v;
                 self.sync_osd();

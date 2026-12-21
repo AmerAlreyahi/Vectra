@@ -313,38 +313,142 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .map(|&kind| {
                     let active = app.theme == kind;
                     let kt = kind.tokens();
+                    let swatch = container(
+                        row![
+                            container(
+                                column![
+                                    container(text(""))
+                                        .width(Length::FillPortion(3))
+                                        .height(Length::Fixed(5.0))
+                                        .style(move |_| container::Style {
+                                            background: Some(Background::Color(kt.accent)),
+                                            border: Border {
+                                                radius: Radius::from(2.0),
+                                                ..Default::default()
+                                            },
+                                            ..Default::default()
+                                        }),
+                                    container(text(""))
+                                        .width(Length::FillPortion(2))
+                                        .height(Length::Fixed(4.0))
+                                        .style(|_| container::Style {
+                                            background: Some(Background::Color(Color::from_rgba(
+                                                0.58, 0.64, 0.72, 0.35,
+                                            ))),
+                                            border: Border {
+                                                radius: Radius::from(2.0),
+                                                ..Default::default()
+                                            },
+                                            ..Default::default()
+                                        }),
+                                ]
+                                .spacing(4)
+                                .width(Length::Fill),
+                            )
+                            .width(Length::FillPortion(3))
+                            .height(Length::Fill)
+                            .padding(Padding::from([6, 5]))
+                            .style(move |_| container::Style {
+                                background: Some(Background::Color(kt.bg_frame)),
+                                ..Default::default()
+                            }),
+                            container(
+                                column![
+                                    container(text(""))
+                                        .width(Length::Fill)
+                                        .height(Length::Fixed(14.0))
+                                        .style(move |_| container::Style {
+                                            background: Some(Background::Color(kt.bg_card)),
+                                            border: Border {
+                                                color: Color::from_rgba(0.5, 0.5, 0.5, 0.16),
+                                                width: 1.0,
+                                                radius: Radius::from(4.0),
+                                            },
+                                            ..Default::default()
+                                        }),
+                                    container(
+                                        container(text(""))
+                                            .width(Length::Fixed(44.0))
+                                            .height(Length::Fixed(4.0))
+                                            .style(move |_| container::Style {
+                                                background: Some(Background::Color(kt.accent)),
+                                                border: Border {
+                                                    radius: Radius::from(99.0),
+                                                    ..Default::default()
+                                                },
+                                                ..Default::default()
+                                            }),
+                                    )
+                                    .width(Length::Fill)
+                                    .height(Length::Fill)
+                                    .padding(4)
+                                    .align_y(Alignment::End)
+                                    .style(move |_| container::Style {
+                                        background: Some(Background::Color(kt.bg_card)),
+                                        border: Border {
+                                            color: Color::from_rgba(0.5, 0.5, 0.5, 0.16),
+                                            width: 1.0,
+                                            radius: Radius::from(4.0),
+                                        },
+                                        ..Default::default()
+                                    }),
+                                ]
+                                .spacing(5)
+                                .width(Length::Fill)
+                                .height(Length::Fill),
+                            )
+                            .width(Length::FillPortion(8))
+                            .height(Length::Fill)
+                            .padding(6)
+                            .style(move |_| container::Style {
+                                background: Some(Background::Color(kt.bg_canvas)),
+                                border: Border {
+                                    radius: Radius {
+                                        top_left: 6.0,
+                                        top_right: 0.0,
+                                        bottom_right: 0.0,
+                                        bottom_left: 0.0,
+                                    },
+                                    ..Default::default()
+                                },
+                                ..Default::default()
+                            }),
+                        ]
+                        .width(Length::Fill)
+                        .height(Length::Fill),
+                    )
+                    .width(Length::Fill)
+                    .height(Length::Fixed(54.0))
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(kt.bg_frame)),
+                        border: Border {
+                            color: Color::from_rgba(0.5, 0.5, 0.5, 0.18),
+                            width: 1.0,
+                            radius: Radius::from(7.0),
+                        },
+                        ..Default::default()
+                    });
+
                     button(
                         column![
-                            row![
-                                container(text("")).width(Length::Fixed(18.0)).height(Length::Fixed(24.0)).style(move |_| container::Style {
-                                    background: Some(Background::Color(kt.bg_frame)),
-                                    border: Border { radius: Radius::from(4.0), ..Default::default() },
-                                    ..Default::default()
-                                }),
-                                container(text("")).width(Length::Fill).height(Length::Fixed(24.0)).style(move |_| container::Style {
-                                    background: Some(Background::Color(kt.bg_card)),
-                                    border: Border { radius: Radius::from(4.0), ..Default::default() },
-                                    ..Default::default()
-                                }),
-                                container(text("")).width(Length::Fixed(18.0)).height(Length::Fixed(24.0)).style(move |_| container::Style {
-                                    background: Some(Background::Color(kt.accent)),
-                                    border: Border { radius: Radius::from(4.0), ..Default::default() },
-                                    ..Default::default()
-                                }),
+                            swatch,
+                            column![
+                                text(kind.name()).size(12).color(t.text_primary),
+                                text(kind.description()).size(11).color(t.text_muted),
                             ]
-                            .spacing(4),
-                            text(kind.name()).size(13).color(t.text_primary),
-                            text(kind.description()).size(11).color(t.text_muted),
+                            .spacing(2),
                         ]
-                        .spacing(8)
+                        .spacing(10)
                         .width(Length::Fill),
                     )
                     .width(Length::Fill)
                     .padding(12)
                     .on_press(Message::SelectTheme(kind))
-                    .style(move |_, _| button::Style {
+                    .style(move |_, status| button::Style {
                         background: Some(Background::Color(if active {
                             t.bg_active_row
+                        } else if matches!(status, button::Status::Hovered) {
+                            t.bg_hover
                         } else {
                             t.bg_card_subtle
                         })),
@@ -368,7 +472,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             let c5 = iter.next().expect("6 themes");
             card(
                 column![
-                    section_kicker("6 Curated Matte Themes", t),
+                    row![
+                        section_kicker("Curated Console Themes", t),
+                        container(text("")).width(Length::Fill),
+                        text("6 built-in themes").size(12).color(t.text_muted),
+                    ]
+                    .align_y(Alignment::Center)
+                    .width(Length::Fill),
                     row![c0, c1, c2].spacing(12),
                     row![c3, c4, c5].spacing(12),
                 ]
