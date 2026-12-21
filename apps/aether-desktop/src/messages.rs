@@ -94,7 +94,6 @@ pub(crate) enum Message {
     DismissToast,
     SwitchView(ViewId),
     ToggleSidebar,
-    CycleTheme,
     SelectTheme(MatteThemeKind),
     ToggleOsdEnabled,
     // Tune view
@@ -203,4 +202,10 @@ pub(crate) enum Message {
     CloseAddSensorsModal,
     AddExtraSensor(String),
     SensorLibrarySearchChanged(String),
+    // Frameless window & links
+    WindowDrag,
+    WindowMinimize,
+    WindowToggleMaximize,
+    WindowClose,
+    OpenExternalUrl(String),
 }

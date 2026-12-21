@@ -19,7 +19,9 @@ pub(crate) use crate::messages::{
     ProgramFilterTab, SettingsTab, ViewId,
 };
 pub(crate) use crate::sensors::{EXTRA_SENSORS, SensorEntry, default_sensors, make_sensor};
-pub(crate) use crate::state_helpers::{id_to_theme, percent_encode, theme_to_id};
+pub(crate) use crate::state_helpers::{
+    id_to_theme, open_external_url, percent_encode, theme_to_id,
+};
 
 pub(crate) struct AetherApp {
     pub(crate) config: AetherConfig,
@@ -290,6 +292,18 @@ impl AetherApp {
             .count()
     }
 
+    pub(crate) fn allowed_program_count(&self) -> usize {
+        self.config
+            .programs
+            .iter()
+            .filter(|p| p.overlay_state == OverlayState::Active)
+            .count()
+    }
+
+    pub(crate) fn open_url(&self, url: &str) {
+        open_external_url(url);
+    }
+
     pub(crate) fn diagnostics_line(&self) -> String {
         format!(
             "Aether v{} · {} (Driver {}) · {} · {}",
@@ -410,11 +424,6 @@ impl AetherApp {
             Message::DismissToast => self.status_toast = None,
             Message::SwitchView(v) => self.active_view = v,
             Message::ToggleSidebar => self.sidebar_collapsed = !self.sidebar_collapsed,
-            Message::CycleTheme => {
-                self.theme = self.theme.next();
-                self.config.settings.theme = theme_to_id(self.theme);
-                self.save_config_best_effort();
-            }
             Message::SelectTheme(t) => {
                 self.theme = t;
                 self.config.settings.theme = theme_to_id(t);
@@ -528,8 +537,8 @@ impl AetherApp {
                 self.status_toast = Some("Loaded Recommended Undervolt (875 mV @ 1815 MHz)".into());
             }
             Message::ResetVfCurve => {
-                self.vf_curve = VfCurve::default_reference();
-                self.status_toast = Some("Reset V/F curve to stock reference".into());
+                self.vf_curve = VfCurve::stock_default();
+                self.status_toast = Some("Reset V/F curve to unmodified stock ramp".into());
             }
             Message::SelectFanPreset(preset) => {
                 self.fan_curve = match preset {
@@ -959,17 +968,7 @@ impl AetherApp {
                     percent_encode(&title),
                     percent_encode(&body)
                 );
-                std::thread::Builder::new()
-                    .name("aether-open-url".into())
-                    .spawn(move || {
-                        #[cfg(windows)]
-                        let _ = std::process::Command::new("rundll32")
-                            .args(["url.dll,FileProtocolHandler", &url])
-                            .spawn();
-                        #[cfg(target_os = "linux")]
-                        let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
-                    })
-                    .ok();
+                self.open_url(&url);
                 self.status_toast = Some("Opening GitHub issue page in your browser".into());
                 self.report_modal_open = false;
             }
@@ -986,6 +985,11 @@ impl AetherApp {
                 }
             }
             Message::SensorLibrarySearchChanged(q) => self.sensor_library_search = q,
+            Message::WindowDrag
+            | Message::WindowMinimize
+            | Message::WindowToggleMaximize
+            | Message::WindowClose
+            | Message::OpenExternalUrl(_) => {}
         }
     }
 }

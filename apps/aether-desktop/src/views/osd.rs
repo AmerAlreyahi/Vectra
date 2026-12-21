@@ -2,56 +2,17 @@
 
 use aether_core::{OsdPaletteId, OsdPosition};
 use aether_ui_kit::{
-    DragReorderList, MONO_FONT, PaletteTokens, RADIUS_CONTROL, RADIUS_PILL, btn_primary,
-    btn_secondary, card, color_pill, matte_input, matte_slider, pill_tab, rounded_dropdown,
-    rounded_switch, section_kicker, seg_btn, segmented_bar, subtle_card,
+    DragReorderList, Icon, MONO_FONT, PaletteTokens, RADIUS_CONTROL, RADIUS_PILL, btn_primary,
+    btn_secondary, card, color_pill_state, icon, matte_input, matte_slider, pill_tab,
+    rounded_dropdown, rounded_switch, section_kicker, seg_btn, segmented_bar, styled_scrollable,
+    subtle_card,
 };
 use iced::border::Radius;
-use iced::widget::{button, canvas, column, container, row, scrollable, stack, text};
+use iced::widget::{button, canvas, column, container, row, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
-use super::osd_scene::SceneBackdrop;
+use super::osd_scene::{SceneBackdrop, palette_colors};
 use crate::state::{AetherApp, InspectorTab, Message, OsdLayoutPreset, OsdScene};
-
-fn palette_colors(p: OsdPaletteId) -> (&'static str, Color, Color, Color, Color) {
-    match p {
-        OsdPaletteId::Aether => (
-            "Aether",
-            Color::from_rgb8(0x60, 0xA5, 0xFA),
-            Color::from_rgb8(0xF8, 0xFA, 0xFC),
-            Color::from_rgb8(0x4A, 0xDE, 0x80),
-            Color::from_rgba8(0x0A, 0x0D, 0x14, 0.78),
-        ),
-        OsdPaletteId::ClassicRtss => (
-            "Classic RTSS",
-            Color::from_rgb8(0xFF, 0x9F, 0x43),
-            Color::from_rgb8(0xFD, 0xE0, 0x47),
-            Color::from_rgb8(0x38, 0xBD, 0xF8),
-            Color::from_rgba8(0x09, 0x09, 0x0B, 0.78),
-        ),
-        OsdPaletteId::Monochrome => (
-            "Monochrome",
-            Color::from_rgb8(0x94, 0xA3, 0xB8),
-            Color::WHITE,
-            Color::WHITE,
-            Color::from_rgba8(0x09, 0x09, 0x0B, 0.76),
-        ),
-        OsdPaletteId::Tactical => (
-            "Tactical",
-            Color::from_rgb8(0x34, 0xD3, 0x99),
-            Color::from_rgb8(0xEC, 0xFD, 0xF5),
-            Color::from_rgb8(0x4A, 0xDE, 0x80),
-            Color::from_rgba8(0x05, 0x0C, 0x0A, 0.80),
-        ),
-        OsdPaletteId::AmberPro => (
-            "Amber Pro",
-            Color::from_rgb8(0xFB, 0xBF, 0x24),
-            Color::from_rgb8(0xFE, 0xF3, 0xC7),
-            Color::from_rgb8(0xFB, 0x92, 0x3C),
-            Color::from_rgba8(0x12, 0x0F, 0x0A, 0.80),
-        ),
-    }
-}
 
 pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
     let poll_options = ["250 ms", "500 ms", "1000 ms", "2000 ms"];
@@ -426,11 +387,15 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         }
         let collapsed = app.collapsed_cats.iter().any(|c| c == cat_id);
         let cat_any_on = items.iter().any(|s| s.in_osd);
-        let arrow = if collapsed { ">" } else { "v" };
+        let arrow_icon = if collapsed {
+            Icon::ChevronDown
+        } else {
+            Icon::ChevronUp
+        };
         tree_rows.push(
             button(
                 row![
-                    text(arrow).size(11).font(MONO_FONT).color(t.text_muted),
+                    icon(arrow_icon, 13.0).color(t.text_muted),
                     text(cat_title).size(12).color(t.text_primary),
                     container(text("")).width(Length::Fill),
                     text(format!("{} sensors", items.len()))
@@ -567,14 +532,16 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 ),
             ]
             .spacing(5),
-            scrollable(column(tree_rows).spacing(4).width(Length::Fill))
-                .height(Length::Fixed(225.0)),
+            styled_scrollable(column(tree_rows).spacing(4).width(Length::Fill), t)
+                .height(Length::Fill),
         ]
         .spacing(10)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .height(Length::Fill),
         t,
     )
-    .width(Length::FillPortion(7));
+    .width(Length::FillPortion(7))
+    .height(Length::Fill);
 
     // Bottom Right: 3-Tab Inspector
     let insp_tabs = segmented_bar(
@@ -619,12 +586,18 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             } else {
                 sel.source.as_str()
             };
+            let unit_lbl = if sel.unit == "C" {
+                "°C"
+            } else {
+                sel.unit.as_str()
+            };
             let swatch_btn = |hex: &'static str, color: Color, pal: OsdPaletteId| {
-                color_pill(hex, color, Message::SetOsdPalette(pal), t)
+                let active = app.config.osd.palette == pal;
+                color_pill_state(hex, color, active, Message::SetOsdPalette(pal), t)
             };
             column![
                 text(&sel.name).size(15).color(t.text_primary),
-                text(format!("Source: {src_label} · Unit: {}", sel.unit))
+                text(format!("Source: {src_label} · Unit: {unit_lbl}"))
                     .size(12)
                     .color(t.text_muted),
                 column![
@@ -655,24 +628,35 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .width(Length::Fill),
                 column![
                     text("OSD Palette").size(12).color(t.text_secondary),
-                    row![
+                    iced::widget::Row::with_children(vec![
                         swatch_btn(
-                            "#60A5FA",
+                            "Aether",
                             Color::from_rgb8(0x60, 0xA5, 0xFA),
                             OsdPaletteId::Aether
                         ),
                         swatch_btn(
-                            "#FF9F43",
+                            "RTSS",
                             Color::from_rgb8(0xFF, 0x9F, 0x43),
                             OsdPaletteId::ClassicRtss
                         ),
                         swatch_btn(
-                            "#F59E0B",
-                            Color::from_rgb8(0xF5, 0x9E, 0x0B),
+                            "Mono",
+                            Color::from_rgb8(0x94, 0xA3, 0xB8),
+                            OsdPaletteId::Monochrome
+                        ),
+                        swatch_btn(
+                            "Tactical",
+                            Color::from_rgb8(0x34, 0xD3, 0x99),
+                            OsdPaletteId::Tactical
+                        ),
+                        swatch_btn(
+                            "Amber",
+                            Color::from_rgb8(0xFB, 0xBF, 0x24),
                             OsdPaletteId::AmberPro
                         ),
-                    ]
-                    .spacing(6),
+                    ])
+                    .spacing(6)
+                    .wrap(),
                 ]
                 .spacing(5),
             ]
@@ -786,12 +770,46 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     subtle_card(
                         column![
                             row![
-                                text("::").size(13).font(MONO_FONT).color(t.text_muted),
+                                icon(Icon::Grip, 14.0).color(t.text_muted),
                                 label_pill,
                                 text(format!("{count} active")).size(11).color(t.text_muted),
                                 container(text("")).width(Length::Fill),
-                                btn_secondary("^", Message::MoveOsdGroupDelta(i, -1), t),
-                                btn_secondary("v", Message::MoveOsdGroupDelta(i, 1), t),
+                                button(icon(Icon::ChevronUp, 12.0).color(t.text_secondary))
+                                    .padding(Padding::from([3, 6]))
+                                    .on_press(Message::MoveOsdGroupDelta(i, -1))
+                                    .style(move |_, status| button::Style {
+                                        background: Some(Background::Color(
+                                            if matches!(status, button::Status::Hovered) {
+                                                t.bg_hover
+                                            } else {
+                                                t.bg_input
+                                            }
+                                        )),
+                                        border: Border {
+                                            color: t.border_input,
+                                            width: 1.0,
+                                            radius: Radius::from(6.0)
+                                        },
+                                        ..Default::default()
+                                    }),
+                                button(icon(Icon::ChevronDown, 12.0).color(t.text_secondary))
+                                    .padding(Padding::from([3, 6]))
+                                    .on_press(Message::MoveOsdGroupDelta(i, 1))
+                                    .style(move |_, status| button::Style {
+                                        background: Some(Background::Color(
+                                            if matches!(status, button::Status::Hovered) {
+                                                t.bg_hover
+                                            } else {
+                                                t.bg_input
+                                            }
+                                        )),
+                                        border: Border {
+                                            color: t.border_input,
+                                            width: 1.0,
+                                            radius: Radius::from(6.0)
+                                        },
+                                        ..Default::default()
+                                    }),
                             ]
                             .spacing(7)
                             .align_y(Alignment::Center)
@@ -922,21 +940,27 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let _ = RADIUS_PILL;
     let inspector_card = card(
-        column![insp_tabs, insp_body]
-            .spacing(10)
-            .width(Length::Fill),
+        column![
+            insp_tabs,
+            styled_scrollable(insp_body, t).height(Length::Fill),
+        ]
+        .spacing(12)
+        .width(Length::Fill)
+        .height(Length::Fill),
         t,
     )
-    .width(Length::FillPortion(5));
+    .width(Length::FillPortion(5))
+    .height(Length::Fill);
 
     column![
         header,
         preview_card,
         row![sensor_card, inspector_card]
-            .spacing(14)
+            .spacing(16)
+            .height(Length::Fixed(345.0))
             .width(Length::Fill),
     ]
-    .spacing(10)
+    .spacing(14)
     .width(Length::Fill)
     .into()
 }

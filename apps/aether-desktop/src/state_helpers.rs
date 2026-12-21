@@ -35,3 +35,18 @@ pub(crate) fn percent_encode(s: &str) -> String {
         })
         .collect()
 }
+
+pub(crate) fn open_external_url(url: &str) {
+    let owned = url.to_string();
+    std::thread::Builder::new()
+        .name("aether-open-url".into())
+        .spawn(move || {
+            #[cfg(windows)]
+            let _ = std::process::Command::new("rundll32")
+                .args(["url.dll,FileProtocolHandler", &owned])
+                .spawn();
+            #[cfg(target_os = "linux")]
+            let _ = std::process::Command::new("xdg-open").arg(&owned).spawn();
+        })
+        .ok();
+}

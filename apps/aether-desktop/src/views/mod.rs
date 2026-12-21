@@ -1,5 +1,6 @@
-//! Topbar, sidebar, and view dispatcher composing the locked v9 shell.
+//! Topbar (single frameless window header), Lucide sidebar, and view dispatcher.
 
+pub(crate) mod about;
 pub(crate) mod curves;
 pub(crate) mod modals;
 pub(crate) mod osd;
@@ -9,18 +10,18 @@ pub(crate) mod settings;
 pub(crate) mod tune;
 
 use aether_ui_kit::{
-    MONO_FONT, NavItem, PaletteTokens, RADIUS_PILL, btn_secondary, modal_overlay, shell,
-    status_pill,
+    Icon, MONO_FONT, NavItem, PaletteTokens, RADIUS_PILL, btn_secondary, caption_button,
+    modal_overlay, shell, status_pill,
 };
 use iced::border::Radius;
-use iced::widget::{button, canvas, column, container, row, text};
+use iced::widget::{button, canvas, column, container, mouse_area, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::state::{AetherApp, Message, ViewId};
 
 struct BrandMark;
 
-impl<Message> canvas::Program<Message> for BrandMark {
+impl<M> canvas::Program<M> for BrandMark {
     type State = ();
 
     fn draw(
@@ -70,17 +71,17 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
 
     let brand_icon = container(
         canvas(BrandMark)
-            .width(Length::Fixed(16.0))
-            .height(Length::Fixed(16.0)),
+            .width(Length::Fixed(15.0))
+            .height(Length::Fixed(15.0)),
     )
-    .width(Length::Fixed(28.0))
-    .height(Length::Fixed(28.0))
+    .width(Length::Fixed(24.0))
+    .height(Length::Fixed(24.0))
     .align_x(Alignment::Center)
     .align_y(Alignment::Center)
     .style(move |_| container::Style {
         background: Some(Background::Color(t.accent_solid)),
         border: Border {
-            radius: Radius::from(8.0),
+            radius: Radius::from(7.0),
             ..Default::default()
         },
         ..Default::default()
@@ -103,7 +104,7 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     });
 
     let gpu_chip = container(text(app.gpu_name()).size(11).color(t.text_secondary))
-        .padding(Padding::from([3, 10]))
+        .padding(Padding::from([2, 9]))
         .style(move |_| container::Style {
             background: Some(Background::Color(t.bg_hover)),
             border: Border {
@@ -113,40 +114,51 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
             ..Default::default()
         });
 
-    let osd_pill = button(status_pill(
-        if app.config.osd.enabled {
-            "OSD active"
-        } else {
-            "OSD paused"
-        },
-        if app.config.osd.enabled {
-            t.success_dot
-        } else {
-            t.text_muted
-        },
-        if app.config.osd.enabled {
-            t.success_bg
-        } else {
-            t.pill_bg
-        },
-        if app.config.osd.enabled {
-            t.success_text
-        } else {
-            t.text_secondary
-        },
-    ))
-    .padding(0)
-    .on_press(Message::ToggleOsdEnabled)
-    .style(|_, _| button::Style::default());
+    let osd_truly_active = app.config.osd.enabled && app.allowed_program_count() > 0;
+    let (osd_lbl, osd_dot, osd_bg, osd_fg) = if osd_truly_active {
+        ("OSD active", t.success_dot, t.success_bg, t.success_text)
+    } else if app.config.osd.enabled {
+        ("OSD standby", t.text_muted, t.pill_bg, t.text_secondary)
+    } else {
+        ("OSD paused", t.text_muted, t.pill_bg, t.text_muted)
+    };
+    let osd_pill = button(status_pill(osd_lbl, osd_dot, osd_bg, osd_fg))
+        .padding(0)
+        .on_press(Message::ToggleOsdEnabled)
+        .style(|_, _| button::Style::default());
+
+    let drag_zone = mouse_area(
+        container(text(""))
+            .width(Length::Fill)
+            .height(Length::Fixed(44.0)),
+    )
+    .on_press(Message::WindowDrag)
+    .on_double_click(Message::WindowToggleMaximize);
+
+    let left_brand = mouse_area(
+        row![
+            brand_icon,
+            text("Aether").size(13).color(t.text_primary),
+            ver_pill,
+            gpu_chip,
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    )
+    .on_press(Message::WindowDrag)
+    .on_double_click(Message::WindowToggleMaximize);
 
     let topbar = row![
-        brand_icon,
-        text("Aether").size(14).color(t.text_primary),
-        ver_pill,
-        gpu_chip,
-        container(text("")).width(Length::Fill),
+        left_brand,
         osd_pill,
-        btn_secondary("Theme", Message::CycleTheme, t),
+        drag_zone,
+        row![
+            caption_button(Icon::Minimise, false, Message::WindowMinimize, t),
+            caption_button(Icon::Maximise, false, Message::WindowToggleMaximize, t),
+            caption_button(Icon::Close, true, Message::WindowClose, t),
+        ]
+        .spacing(2)
+        .align_y(Alignment::Center),
     ]
     .spacing(10)
     .align_y(Alignment::Center)
@@ -155,35 +167,35 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     let nav_items = vec![
         NavItem {
             label: "Tune",
-            short_glyph: "tune",
+            glyph: Icon::Zap,
             badge: None,
             active: app.active_view == ViewId::Tune,
             on_press: Message::SwitchView(ViewId::Tune),
         },
         NavItem {
             label: "Curves",
-            short_glyph: "curves",
+            glyph: Icon::Target,
             badge: None,
             active: app.active_view == ViewId::Curves,
             on_press: Message::SwitchView(ViewId::Curves),
         },
         NavItem {
             label: "OSD & Sensors",
-            short_glyph: "osd",
+            glyph: Icon::Screen,
             badge: Some(app.active_sensor_count().to_string()),
             active: app.active_view == ViewId::Osd,
             on_press: Message::SwitchView(ViewId::Osd),
         },
         NavItem {
             label: "Programs",
-            short_glyph: "programs",
+            glyph: Icon::Puzzle,
             badge: Some(app.excluded_program_count().to_string()),
             active: app.active_view == ViewId::Programs,
             on_press: Message::SwitchView(ViewId::Programs),
         },
         NavItem {
             label: "Settings",
-            short_glyph: "settings",
+            glyph: Icon::Settings,
             badge: None,
             active: app.active_view == ViewId::Settings,
             on_press: Message::SwitchView(ViewId::Settings),
@@ -193,18 +205,14 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     let footer_items = vec![
         NavItem {
             label: "Report issue",
-            short_glyph: "report",
+            glyph: Icon::Flag,
             badge: None,
             active: false,
             on_press: Message::OpenReportModal,
         },
         NavItem {
             label: "Collapse",
-            short_glyph: if app.sidebar_collapsed {
-                "expand"
-            } else {
-                "collapse"
-            },
+            glyph: Icon::PanelLeft,
             badge: None,
             active: false,
             on_press: Message::ToggleSidebar,
@@ -256,9 +264,9 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
             )
             .padding(Padding::from([8, 12]))
             .style(move |_| container::Style {
-                background: Some(Background::Color(t.bg_active_row)),
+                background: Some(Background::Color(t.bg_card)),
                 border: Border {
-                    color: t.border_card,
+                    color: t.border_input,
                     width: 1.0,
                     radius: Radius::from(8.0),
                 },

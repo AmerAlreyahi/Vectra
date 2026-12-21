@@ -214,6 +214,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .align_y(Alignment::Center)
             .width(Length::Fill),
             column(profile_rows).spacing(5).width(Length::Fill),
+            container(text("")).height(Length::Fill),
             divider(t),
             row![
                 column![
@@ -237,10 +238,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .width(Length::Fill),
         ]
         .spacing(10)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .height(Length::Fill),
         t,
     )
-    .width(Length::FillPortion(4));
+    .width(Length::FillPortion(4))
+    .height(Length::Fill);
 
     let active_p = app.config.active_profile().ok();
     let core_off = active_p.map(|p| p.core_clock_offset_mhz).unwrap_or(0);
@@ -545,11 +548,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .width(Length::Fill),
         ]
         .spacing(7)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .height(Length::Fill),
         t,
     )
     .padding(Padding::from([12, 16]))
-    .width(Length::FillPortion(8));
+    .width(Length::FillPortion(8))
+    .height(Length::Fill);
 
     let mut root = column![header].spacing(10).width(Length::Fill);
     if ro {
@@ -578,7 +583,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     root.push(kpis)
         .push(
             row![profiles_card, tuning_card]
-                .spacing(14)
+                .spacing(16)
+                .height(Length::Fixed(416.0))
                 .width(Length::Fill),
         )
         .into()

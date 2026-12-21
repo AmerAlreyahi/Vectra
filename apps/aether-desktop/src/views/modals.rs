@@ -2,9 +2,9 @@
 
 use aether_ui_kit::{
     MONO_FONT, PaletteTokens, btn_primary, btn_secondary, matte_input, rounded_switch, seg_btn,
-    segmented_bar, subtle_card,
+    segmented_bar, styled_scrollable, subtle_card,
 };
-use iced::widget::{column, container, row, scrollable, text};
+use iced::widget::{column, container, row, text};
 use iced::{Alignment, Element, Length, Padding};
 
 use crate::state::{AetherApp, EXTRA_SENSORS, IssueType, Message};
@@ -161,7 +161,8 @@ pub(crate) fn add_sensors_dialog<'a>(app: &'a AetherApp, t: PaletteTokens) -> El
             Message::SensorLibrarySearchChanged,
             t
         ),
-        scrollable(column(rows).spacing(8).width(Length::Fill)).height(Length::Fixed(320.0)),
+        styled_scrollable(column(rows).spacing(8).width(Length::Fill), t)
+            .height(Length::Fixed(320.0)),
     ]
     .spacing(12)
     .padding(Padding::from([18, 20]))

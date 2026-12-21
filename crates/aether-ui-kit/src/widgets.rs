@@ -1,7 +1,9 @@
 //! Reusable solid matte widgets with always-rounded corners.
 
 use iced::border::Radius;
-use iced::widget::{button, column, container, pick_list, row, slider, stack, text, text_input};
+use iced::widget::{
+    button, column, container, pick_list, row, scrollable, slider, stack, text, text_input,
+};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::theme::{MONO_FONT, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL};
@@ -185,13 +187,23 @@ pub fn color_pill<'a, M: Clone + 'a>(
     on_press: M,
     t: PaletteTokens,
 ) -> Element<'a, M> {
+    color_pill_state(hex, swatch, false, on_press, t)
+}
+
+pub fn color_pill_state<'a, M: Clone + 'a>(
+    hex: &'a str,
+    swatch: Color,
+    active: bool,
+    on_press: M,
+    t: PaletteTokens,
+) -> Element<'a, M> {
     let dot = container(text(""))
-        .width(Length::Fixed(12.0))
-        .height(Length::Fixed(12.0))
+        .width(Length::Fixed(10.0))
+        .height(Length::Fixed(10.0))
         .style(move |_| container::Style {
             background: Some(Background::Color(swatch)),
             border: Border {
-                color: Color::from_rgba(1.0, 1.0, 1.0, 0.25),
+                color: Color::from_rgba(1.0, 1.0, 1.0, 0.28),
                 width: 1.0,
                 radius: Radius::from(RADIUS_PILL),
             },
@@ -200,27 +212,96 @@ pub fn color_pill<'a, M: Clone + 'a>(
     button(
         row![
             dot,
-            text(hex).size(12).font(MONO_FONT).color(t.text_primary)
+            text(hex).size(11).font(MONO_FONT).color(if active {
+                t.text_primary
+            } else {
+                t.text_secondary
+            })
         ]
-        .spacing(7)
+        .spacing(6)
         .align_y(Alignment::Center),
     )
-    .padding(Padding::from([5, 10]))
+    .padding(Padding::from([4, 9]))
     .on_press(on_press)
     .style(move |_, status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered => t.bg_hover,
-            _ => t.bg_input,
+        background: Some(Background::Color(if active {
+            t.accent_soft
+        } else if matches!(status, button::Status::Hovered) {
+            t.bg_hover
+        } else {
+            t.bg_input
         })),
         border: Border {
-            color: t.border_input,
-            width: 1.0,
+            color: if active { t.accent } else { t.border_input },
+            width: if active { 1.5 } else { 1.0 },
             radius: Radius::from(RADIUS_PILL),
         },
         text_color: t.text_primary,
         ..Default::default()
     })
     .into()
+}
+
+/// Thin rounded vertical scrollable with a guaranteed right gutter so thumbs never overlap toggles.
+pub fn styled_scrollable<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    t: PaletteTokens,
+) -> scrollable::Scrollable<'a, M> {
+    scrollable(container(content).width(Length::Fill).padding(Padding {
+        top: 0.0,
+        right: 14.0,
+        bottom: 0.0,
+        left: 0.0,
+    }))
+    .direction(scrollable::Direction::Vertical(
+        scrollable::Scrollbar::new()
+            .width(6)
+            .margin(2)
+            .scroller_width(6),
+    ))
+    .style(move |_, status| {
+        let hovered = matches!(
+            status,
+            scrollable::Status::Hovered { .. } | scrollable::Status::Dragged { .. }
+        );
+        let scroller_color = if hovered {
+            t.text_muted
+        } else {
+            t.border_input
+        };
+        scrollable::Style {
+            container: container::Style::default(),
+            vertical_rail: scrollable::Rail {
+                background: None,
+                border: Border::default(),
+                scroller: scrollable::Scroller {
+                    background: Background::Color(scroller_color),
+                    border: Border {
+                        radius: Radius::from(RADIUS_PILL),
+                        ..Default::default()
+                    },
+                },
+            },
+            horizontal_rail: scrollable::Rail {
+                background: None,
+                border: Border::default(),
+                scroller: scrollable::Scroller {
+                    background: Background::Color(scroller_color),
+                    border: Border {
+                        radius: Radius::from(RADIUS_PILL),
+                        ..Default::default()
+                    },
+                },
+            },
+            gap: None,
+            auto_scroll: scrollable::AutoScroll {
+                background: Background::Color(t.bg_card),
+                border: Border::default(),
+                shadow: iced::Shadow::default(),
+                icon: t.text_primary,
+            },
+        }
+    })
 }
 
 /// Always-rounded toggle switch.

@@ -2,19 +2,24 @@
 //! Domain-agnostic solid matte Iced design system and reusable widgets.
 
 pub mod drag_list;
+pub mod icons;
 pub mod shell;
 pub mod theme;
 pub mod widgets;
 
 pub use drag_list::{DragReorderList, compute_drop_index, move_item};
-pub use shell::{NavItem, shell};
+pub use icons::{
+    INTER_FONT, INTER_FONT_BYTES, Icon, JETBRAINS_MONO_BYTES, LUCIDE_FONT, LUCIDE_FONT_BYTES, icon,
+};
+pub use shell::{NavItem, caption_button, shell};
 pub use theme::{
     MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL,
 };
 pub use widgets::{
-    btn_primary, btn_primary_state, btn_secondary, card, color_pill, divider, kpi_card,
-    matte_input, matte_slider, matte_slider_state, modal_overlay, pill_tab, rounded_dropdown,
-    rounded_switch, section_kicker, seg_btn, segmented_bar, status_pill, subtle_card,
+    btn_primary, btn_primary_state, btn_secondary, card, color_pill, color_pill_state, divider,
+    kpi_card, matte_input, matte_slider, matte_slider_state, modal_overlay, pill_tab,
+    rounded_dropdown, rounded_switch, section_kicker, seg_btn, segmented_bar, status_pill,
+    styled_scrollable, subtle_card,
 };
 
 #[cfg(test)]

@@ -10,8 +10,9 @@ mod views;
 
 use std::time::Duration;
 
+use aether_ui_kit::{INTER_FONT, INTER_FONT_BYTES, JETBRAINS_MONO_BYTES, LUCIDE_FONT_BYTES};
 use iced::futures::SinkExt as _;
-use iced::{Element, Size, Subscription, Theme, stream};
+use iced::{Element, Size, Subscription, Task, Theme, stream};
 use state::{AetherApp, Message, ViewId};
 
 const APP_ICON_RGBA: &[u8] = include_bytes!("../../../assets/icons/aether-64.rgba");
@@ -33,6 +34,21 @@ fn main() -> iced::Result {
     let daemon_mode = args.iter().any(|a| a == "--daemon");
     let live_overlay = args.iter().any(|a| a == "--live-overlay");
     let initial_view = parse_initial_view(&args);
+    let initial_settings_tab = args.windows(2).find_map(|p| {
+        (p[0] == "--settings-tab").then_some(match p[1].as_str() {
+            "about" => messages::SettingsTab::About,
+            "themes" | "appearance" => messages::SettingsTab::Appearance,
+            "autoprofiles" => messages::SettingsTab::AutoProfiles,
+            _ => messages::SettingsTab::General,
+        })
+    });
+    let initial_inspector_tab = args.windows(2).find_map(|p| {
+        (p[0] == "--inspector-tab").then_some(match p[1].as_str() {
+            "rows" => messages::InspectorTab::Rows,
+            "style" => messages::InspectorTab::Style,
+            _ => messages::InspectorTab::Sensor,
+        })
+    });
 
     if daemon_mode {
         let cfg =
@@ -95,25 +111,56 @@ fn main() -> iced::Result {
     }
 
     iced::application(
-        move || AetherApp::new_with_options(mock_mode, live_overlay, initial_view),
+        move || {
+            let mut app = AetherApp::new_with_options(mock_mode, live_overlay, initial_view);
+            if let Some(tab) = initial_settings_tab {
+                app.settings_tab = tab;
+            }
+            if let Some(tab) = initial_inspector_tab {
+                app.inspector_tab = tab;
+            }
+            app
+        },
         update,
         view,
     )
     .title("Aether — GPU Control & Overlay")
+    .default_font(INTER_FONT)
+    .font(INTER_FONT_BYTES)
+    .font(JETBRAINS_MONO_BYTES)
+    .font(LUCIDE_FONT_BYTES)
     .theme(theme)
     .subscription(subscription)
     .window(iced::window::Settings {
-        size: Size::new(1180.0, 725.0),
+        size: Size::new(1220.0, 730.0),
         min_size: Some(Size::new(980.0, 620.0)),
         position: iced::window::Position::Centered,
+        decorations: false,
         icon: iced::window::icon::from_rgba(APP_ICON_RGBA.to_vec(), 64, 64).ok(),
         ..Default::default()
     })
     .run()
 }
 
-fn update(app: &mut AetherApp, msg: Message) {
-    app.update(msg);
+fn update(app: &mut AetherApp, msg: Message) -> Task<Message> {
+    match msg {
+        Message::WindowDrag => iced::window::latest().and_then(iced::window::drag),
+        Message::WindowMinimize => {
+            iced::window::latest().and_then(|id| iced::window::minimize(id, true))
+        }
+        Message::WindowToggleMaximize => {
+            iced::window::latest().and_then(iced::window::toggle_maximize)
+        }
+        Message::WindowClose => iced::window::latest().and_then(iced::window::close),
+        Message::OpenExternalUrl(url) => {
+            app.open_url(&url);
+            Task::none()
+        }
+        other => {
+            app.update(other);
+            Task::none()
+        }
+    }
 }
 
 fn view(app: &AetherApp) -> Element<'_, Message> {
@@ -160,7 +207,7 @@ mod tests {
         app.update(Message::SwitchView(ViewId::Tune));
         assert_eq!(app.active_view, ViewId::Tune);
 
-        app.update(Message::CycleTheme);
+        app.update(Message::SelectTheme(MatteThemeKind::CaLight));
         assert_eq!(app.theme, MatteThemeKind::CaLight);
 
         app.update(Message::ReorderOsdGroup(0, 2));

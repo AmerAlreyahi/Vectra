@@ -1,7 +1,48 @@
 //! Atmospheric game-scene backdrop canvas for the OSD & Sensors Live Preview.
 
-use iced::widget::canvas::{self, Frame, Path, Stroke};
+use aether_core::OsdPaletteId;
+use iced::widget::canvas::{self, Frame, Path};
 use iced::{Color, Point, Rectangle, Size};
+
+pub(crate) fn palette_colors(p: OsdPaletteId) -> (&'static str, Color, Color, Color, Color) {
+    match p {
+        OsdPaletteId::Aether => (
+            "Aether",
+            Color::from_rgb8(0x60, 0xA5, 0xFA),
+            Color::from_rgb8(0xF8, 0xFA, 0xFC),
+            Color::from_rgb8(0x4A, 0xDE, 0x80),
+            Color::from_rgba8(0x0A, 0x0D, 0x14, 0.78),
+        ),
+        OsdPaletteId::ClassicRtss => (
+            "Classic RTSS",
+            Color::from_rgb8(0xFF, 0x9F, 0x43),
+            Color::from_rgb8(0xFD, 0xE0, 0x47),
+            Color::from_rgb8(0x38, 0xBD, 0xF8),
+            Color::from_rgba8(0x09, 0x09, 0x0B, 0.78),
+        ),
+        OsdPaletteId::Monochrome => (
+            "Monochrome",
+            Color::from_rgb8(0x94, 0xA3, 0xB8),
+            Color::WHITE,
+            Color::WHITE,
+            Color::from_rgba8(0x09, 0x09, 0x0B, 0.76),
+        ),
+        OsdPaletteId::Tactical => (
+            "Tactical",
+            Color::from_rgb8(0x34, 0xD3, 0x99),
+            Color::from_rgb8(0xEC, 0xFD, 0xF5),
+            Color::from_rgb8(0x4A, 0xDE, 0x80),
+            Color::from_rgba8(0x05, 0x0C, 0x0A, 0.80),
+        ),
+        OsdPaletteId::AmberPro => (
+            "Amber Pro",
+            Color::from_rgb8(0xFB, 0xBF, 0x24),
+            Color::from_rgb8(0xFE, 0xF3, 0xC7),
+            Color::from_rgb8(0xFB, 0x92, 0x3C),
+            Color::from_rgba8(0x12, 0x0F, 0x0A, 0.80),
+        ),
+    }
+}
 
 pub(crate) struct SceneBackdrop {
     pub(crate) bright: bool,
@@ -96,10 +137,6 @@ impl<M> canvas::Program<M> for SceneBackdrop {
                 b.close();
             });
             frame.fill(&ridge_near, Color::from_rgb8(0x08, 0x0C, 0x16));
-            let ret = Stroke::default()
-                .with_color(Color::from_rgba8(0xFF, 0xFF, 0xFF, 0.14))
-                .with_width(1.0);
-            frame.stroke(&Path::circle(Point::new(w * 0.5, h * 0.5), 8.0), ret);
         }
         vec![frame.into_geometry()]
     }

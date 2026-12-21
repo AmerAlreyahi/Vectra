@@ -204,31 +204,35 @@ impl canvas::Program<Message> for CurveCanvasProgram {
                     .with_width(1.0),
             );
 
-            // Y-axis tick labels (top = max, bottom = min)
+            // Y-axis tick labels (right-aligned snug to plot edge)
             let y_val = match self.tab {
                 CurveTab::Vf => format!("{}", (2200.0 - frac * 1200.0).round() as i32),
                 CurveTab::Fan => format!("{}%", (100.0 - frac * 100.0).round() as i32),
             };
             frame.fill_text(canvas::Text {
                 content: y_val,
-                position: Point::new(8.0, y - 6.0),
+                position: Point::new(PAD_L - 8.0, y),
                 color: self.tokens.text_muted,
                 size: 10.5.into(),
                 font: MONO_FONT,
+                align_x: iced::widget::text::Alignment::Right,
+                align_y: iced::alignment::Vertical::Center,
                 ..Default::default()
             });
 
-            // X-axis tick labels (left = min, right = max)
+            // X-axis tick labels (centered cleanly under each gridline)
             let x_val = match self.tab {
                 CurveTab::Vf => format!("{}", (700.0 + frac * 500.0).round() as i32),
                 CurveTab::Fan => format!("{}°", (20.0 + frac * 80.0).round() as i32),
             };
             frame.fill_text(canvas::Text {
                 content: x_val,
-                position: Point::new(x - 12.0, PAD_T + plot_h + 6.0),
+                position: Point::new(x, PAD_T + plot_h + 12.0),
                 color: self.tokens.text_muted,
                 size: 10.5.into(),
                 font: MONO_FONT,
+                align_x: iced::widget::text::Alignment::Center,
+                align_y: iced::alignment::Vertical::Center,
                 ..Default::default()
             });
         }
@@ -486,15 +490,19 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),
-            text("Shift + Drag  Shift curve")
+            text("Shift + Drag  Shift all")
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),
-            text("Scroll  +/-5 MHz")
+            text("Ctrl + Drag  Single")
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),
-            text("Double-click  Flatten")
+            text("Scroll  ±5 MHz")
+                .size(11)
+                .font(MONO_FONT)
+                .color(t.text_secondary),
+            text("Dbl-click  Flatten")
                 .size(11)
                 .font(MONO_FONT)
                 .color(t.text_secondary),

@@ -156,6 +156,28 @@ impl VfCurve {
         }
     }
 
+    /// Unmodified stock reference ramp curve (distinct from the flattened undervolt curve).
+    pub fn stock_default() -> Self {
+        let pts = [
+            (700_000, 1_140_000),
+            (750_000, 1_290_000),
+            (800_000, 1_440_000),
+            (850_000, 1_590_000),
+            (875_000, 1_665_000),
+            (925_000, 1_785_000),
+            (1_000_000, 1_890_000),
+            (1_100_000, 1_965_000),
+            (1_200_000, 2_010_000),
+        ]
+        .into_iter()
+        .map(|(voltage_uv, freq_khz)| VfPoint {
+            voltage_uv,
+            freq_khz,
+        })
+        .collect();
+        Self { points: pts }
+    }
+
     /// Recommended undervolt reference curve matching the locked v9 UI prototype.
     pub fn default_reference() -> Self {
         let pts = [

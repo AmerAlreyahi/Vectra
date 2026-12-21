@@ -81,7 +81,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     };
 
     let header = column![
-        text(format!("Settings  >  {breadcrumb}"))
+        text(format!("Settings  ›  {breadcrumb}"))
             .size(24)
             .color(t.text_primary),
         text("Startup behavior, hardware safety, overlay flags, console themes, and diagnostics.")
@@ -164,10 +164,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             ),
         ]
         .spacing(6)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .height(Length::Fill),
         t,
     )
-    .width(Length::FillPortion(4));
+    .width(Length::FillPortion(3))
+    .height(Length::Fill);
 
     let content: Element<'a, Message> = match app.settings_tab {
         SettingsTab::General => card(
@@ -217,6 +219,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .spacing(12),
             t,
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into(),
         SettingsTab::AutoProfiles => {
             let slot_labels = ["Slot 1", "Slot 2", "Slot 3", "Slot 4", "Slot 5"];
@@ -273,6 +277,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .spacing(12),
                 t,
             )
+            .width(Length::Fill)
+            .height(Length::Fill)
             .into()
         }
         SettingsTab::Safety => card(
@@ -293,6 +299,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .spacing(14),
             t,
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into(),
         SettingsTab::Fan => card(
             column![
@@ -332,6 +340,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .spacing(16),
             t,
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into(),
         SettingsTab::Capture => card(
             column![
@@ -352,6 +362,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .spacing(12),
             t,
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into(),
         SettingsTab::Hotkeys => card(
             column![
@@ -366,6 +378,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .spacing(12),
             t,
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into(),
         SettingsTab::Appearance => {
             let cards: Vec<Element<'a, Message>> = MatteThemeKind::ALL
@@ -545,6 +559,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .spacing(12),
                 t,
             )
+            .width(Length::Fill)
+            .height(Length::Fill)
             .into()
         }
         #[cfg(not(feature = "ms_store"))]
@@ -570,6 +586,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .spacing(14),
             t,
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into(),
         SettingsTab::Backup => card(
             column![
@@ -588,30 +606,26 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .spacing(14),
             t,
         )
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into(),
-        SettingsTab::About => card(
-            column![
-                text("Aether").size(22).color(t.text_primary),
-                text(format!("Version {} · MIT OR Apache-2.0", env!("CARGO_PKG_VERSION")))
-                    .size(12)
-                    .font(MONO_FONT)
-                    .color(t.accent_text),
-                text("Single-binary, zero-DLL-injection GPU tuning, curve editing, telemetry, and click-through HUD overlay built in Rust + Iced.")
-                    .size(13)
-                    .color(t.text_secondary),
-                text(app.diagnostics_line()).size(11).font(MONO_FONT).color(t.text_muted),
-            ]
-            .spacing(10),
-            t,
-        )
-        .into(),
+        SettingsTab::About => card(super::about::view(app, t), t)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into(),
     };
 
     column![
         header,
-        row![subnav, container(content).width(Length::FillPortion(8))]
-            .spacing(18)
-            .width(Length::Fill),
+        row![
+            subnav,
+            container(content)
+                .width(Length::FillPortion(9))
+                .height(Length::Fill),
+        ]
+        .spacing(16)
+        .height(Length::Fixed(520.0))
+        .width(Length::Fill),
     ]
     .spacing(16)
     .width(Length::Fill)

@@ -186,13 +186,13 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
             match me {
                 mouse::Event::ButtonPressed(mouse::Button::Left) => {
                     if let Some(pos) = cursor.position() {
-                        // Start dragging from the left grip handle zone (first 28px of any row).
+                        // Start dragging from the row header handle zone (leaving right 88px for action buttons).
                         for (i, b) in bounds_list.iter().enumerate() {
                             let grip_rect = Rectangle {
                                 x: b.x,
                                 y: b.y,
-                                width: 28.0,
-                                height: b.height,
+                                width: (b.width - 88.0).max(36.0),
+                                height: 34.0_f32.min(b.height),
                             };
                             if grip_rect.contains(pos) {
                                 state.dragging_idx = Some(i);

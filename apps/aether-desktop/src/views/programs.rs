@@ -3,7 +3,7 @@
 use aether_core::OverlayState;
 use aether_ui_kit::{
     MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, divider, matte_input, pill_tab,
-    rounded_dropdown, section_kicker, status_pill,
+    rounded_dropdown, section_kicker, status_pill, styled_scrollable,
 };
 use iced::border::Radius;
 use iced::widget::{column, container, image, row, text};
@@ -23,10 +23,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let header = row![
         column![
-            text(format!("{total} Programs")).size(24).color(t.text_primary),
-            text("Detected desktop apps and installed games on this machine. Exclude any app so the overlay never attaches to it.")
-                .size(13)
-                .color(t.text_secondary),
+            text(format!("{total} Programs"))
+                .size(24)
+                .color(t.text_primary),
+            text(
+                "Manage running apps and installed games. Excluded apps never receive the overlay."
+            )
+            .size(13)
+            .color(t.text_secondary),
         ]
         .spacing(4)
         .width(Length::Fill),
@@ -196,11 +200,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 ]
                 .spacing(2)
                 .width(Length::Fill),
-                text(fps_txt)
-                    .size(12)
-                    .font(MONO_FONT)
-                    .color(t.text_secondary),
-                status_pill(
+                container(
+                    text(fps_txt)
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(t.text_secondary),
+                )
+                .width(Length::Fixed(92.0)),
+                container(status_pill(
                     if is_excl { "Excluded" } else { "OSD active" },
                     if is_excl {
                         t.danger_text
@@ -213,12 +220,15 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     } else {
                         t.success_text
                     },
-                ),
-                btn_secondary(
+                ))
+                .width(Length::Fixed(108.0)),
+                container(btn_secondary(
                     if is_excl { "Allow" } else { "Exclude" },
                     Message::ToggleProgramRule(idx),
                     t,
-                ),
+                ))
+                .width(Length::Fixed(76.0))
+                .align_x(Alignment::End),
             ]
             .spacing(12)
             .align_y(Alignment::Center)
@@ -247,9 +257,11 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     } else {
         let header_row: Element<'a, Message> = row![
             container(section_kicker("Application", t)).width(Length::Fill),
-            container(section_kicker("FPS Cap", t)).width(Length::Fixed(86.0)),
-            container(section_kicker("Status", t)).width(Length::Fixed(96.0)),
-            container(section_kicker("Action", t)).width(Length::Fixed(64.0)),
+            container(section_kicker("FPS Cap", t)).width(Length::Fixed(92.0)),
+            container(section_kicker("Status", t)).width(Length::Fixed(108.0)),
+            container(section_kicker("Action", t))
+                .width(Length::Fixed(76.0))
+                .align_x(Alignment::End),
         ]
         .spacing(12)
         .align_y(Alignment::Center)
@@ -263,7 +275,9 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             }
             list_items.push(r);
         }
-        column(list_items).spacing(10).width(Length::Fill).into()
+        styled_scrollable(column(list_items).spacing(10).width(Length::Fill), t)
+            .height(Length::Fixed(340.0))
+            .into()
     };
 
     column![
