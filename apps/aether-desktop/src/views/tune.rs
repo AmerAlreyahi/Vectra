@@ -77,7 +77,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             if ram_total > 0.0 {
                 format!("{ram_used:.1}/{ram_total:.0} GB")
             } else {
-                "—".into()
+                String::new()
             },
             format!("{cpu_util:.0}%"),
             (cpu_util / 100.0).clamp(0.0, 1.0),
@@ -331,7 +331,9 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 row![
                     text("Core Voltage Offset").size(12).color(t.text_primary),
                     container(text("")).width(Length::Fill),
-                    text(if app.config.settings.voltage_unlocked {
+                    text(if ro {
+                        "Read-only adapter".into()
+                    } else if app.config.settings.voltage_unlocked {
                         format!("{volt_off:+} mV")
                     } else {
                         "Locked (unlock in Settings › GPU & Safety)".into()
@@ -484,7 +486,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         fan_duty as i32,
                         1,
                         |v| Message::FanDutyChanged(v as u32),
-                        can_tune,
+                        can_tune && app.fan_mode_kind == 2,
                         t,
                     ),
                 ]

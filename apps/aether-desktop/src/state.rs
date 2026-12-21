@@ -605,7 +605,6 @@ impl AetherApp {
                                 hysteresis_c: self.config.settings.fan_hysteresis_c,
                                 slew_pct_per_sec: self.config.settings.fan_slew_pct_per_sec,
                             });
-                            self.status_toast = Some("Fan curve applied".into());
                         }
                     }
                 }

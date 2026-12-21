@@ -414,7 +414,19 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     .width(Length::Fill)
                     .padding(Padding::from([8, 4]))
                     .on_press(Message::ToggleCategoryCollapse(cat_id.into()))
-                    .style(|_, _| button::Style::default()),
+                    .style(move |_, status| button::Style {
+                        background: if matches!(status, button::Status::Hovered) {
+                            Some(Background::Color(t.bg_hover))
+                        } else {
+                            None
+                        },
+                        border: Border {
+                            radius: Radius::from(RADIUS_CONTROL - 2.0),
+                            ..Default::default()
+                        },
+                        text_color: t.text_primary,
+                        ..Default::default()
+                    }),
                     rounded_switch(cat_any_on, Message::ToggleCategoryAllOsd(cat_id.into()), t),
                 ]
                 .spacing(8)
@@ -463,7 +475,19 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                             .width(Length::Fill)
                             .padding(Padding::from([6, 4]))
                             .on_press(Message::SelectSensor(id_sel))
-                            .style(|_, _| button::Style::default()),
+                            .style(move |_, status| button::Style {
+                                background: if matches!(status, button::Status::Hovered) {
+                                    Some(Background::Color(t.bg_hover))
+                                } else {
+                                    None
+                                },
+                                border: Border {
+                                    radius: Radius::from(6.0),
+                                    ..Default::default()
+                                },
+                                text_color: t.text_primary,
+                                ..Default::default()
+                            }),
                             rounded_switch(s.in_osd, Message::ToggleSensorOsd(id_tog), t),
                         ]
                         .spacing(8)
@@ -920,7 +944,6 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .into(),
     };
 
-    let _ = RADIUS_PILL;
     let inspector_card = card(
         column![
             insp_tabs,

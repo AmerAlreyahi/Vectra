@@ -120,12 +120,20 @@ impl<'de> Deserialize<'de> for VfCurve {
     }
 }
 
+/// Maximum number of control points permitted in a V-F or fan curve.
+pub const MAX_CURVE_POINTS: usize = 64;
+
 impl VfCurve {
     pub fn new(mut points: Vec<VfPoint>) -> Result<Self, CoreError> {
         if points.len() < 2 {
             return Err(CoreError::InvalidCurve(
                 "V-F curve requires at least 2 points".into(),
             ));
+        }
+        if points.len() > MAX_CURVE_POINTS {
+            return Err(CoreError::InvalidCurve(format!(
+                "V-F curve exceeds maximum of {MAX_CURVE_POINTS} points"
+            )));
         }
         for pt in &points {
             if !pt.is_physically_sane() {
@@ -136,6 +144,14 @@ impl VfCurve {
             }
         }
         points.sort_by_key(|p| p.voltage_uv);
+        if points
+            .windows(2)
+            .any(|w| w[0].voltage_uv == w[1].voltage_uv)
+        {
+            return Err(CoreError::InvalidCurve(
+                "V-F curve contains duplicate voltage points".into(),
+            ));
+        }
         Ok(Self { points })
     }
 
@@ -249,11 +265,21 @@ impl FanCurve {
                 "fan curve requires at least 2 points".into(),
             ));
         }
+        if points.len() > MAX_CURVE_POINTS {
+            return Err(CoreError::InvalidCurve(format!(
+                "fan curve exceeds maximum of {MAX_CURVE_POINTS} points"
+            )));
+        }
         for pt in &mut points {
             pt.temp_c = pt.temp_c.clamp(0, 110);
             pt.duty_pct = pt.duty_pct.clamp(0, 100);
         }
         points.sort_by_key(|p| p.temp_c);
+        if points.windows(2).any(|w| w[0].temp_c == w[1].temp_c) {
+            return Err(CoreError::InvalidCurve(
+                "fan curve contains duplicate temperature points".into(),
+            ));
+        }
         Ok(Self { points })
     }
 
@@ -458,5 +484,38 @@ mod tests {
             .is_err()
         );
         assert_eq!(FanCurve::balanced_default().target_duty(45.0), 35.0);
+        assert!(
+            FanCurve::new(vec![
+                FanCurvePoint {
+                    temp_c: 50,
+                    duty_pct: 40,
+                },
+                FanCurvePoint {
+                    temp_c: 50,
+                    duty_pct: 60,
+                },
+            ])
+            .is_err()
+        );
+        let too_many_fan: Vec<FanCurvePoint> = (0..=MAX_CURVE_POINTS as u8)
+            .map(|i| FanCurvePoint {
+                temp_c: i,
+                duty_pct: 50,
+            })
+            .collect();
+        assert!(FanCurve::new(too_many_fan).is_err());
+        assert!(
+            VfCurve::new(vec![
+                VfPoint {
+                    voltage_uv: 800_000,
+                    freq_khz: 1_500_000,
+                },
+                VfPoint {
+                    voltage_uv: 800_000,
+                    freq_khz: 1_600_000,
+                },
+            ])
+            .is_err()
+        );
     }
 }

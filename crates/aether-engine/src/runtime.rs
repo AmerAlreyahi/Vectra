@@ -497,7 +497,7 @@ fn probe_platform_hardware(allow_mock_fallback: bool) -> std::io::Result<ProbedH
         if let Ok(mut gpus) = aether_hal_linux::NvmlGpuBackend::probe_all() {
             let infos: Vec<GpuInfo> = gpus.iter().map(|g| g.info().clone()).collect();
             return Ok((
-                EngineBackendMode::Live,
+                EngineBackendMode::LiveReadOnly,
                 Box::new(gpus.remove(0)),
                 infos,
                 sensor,
@@ -506,7 +506,7 @@ fn probe_platform_hardware(allow_mock_fallback: bool) -> std::io::Result<ProbedH
         if let Ok(mut gpus) = aether_hal_linux::LinuxSysfsGpuBackend::probe_all() {
             let infos: Vec<GpuInfo> = gpus.iter().map(|g| g.info().clone()).collect();
             return Ok((
-                EngineBackendMode::Live,
+                EngineBackendMode::LiveReadOnly,
                 Box::new(gpus.remove(0)),
                 infos,
                 sensor,
@@ -592,10 +592,15 @@ fn run_worker(
     let mut guard = FanRestoreGuard { gpu };
     let mut watchdog = OcWatchdog::new(lock_path, stability_window);
     if let WatchdogState::Tripped { reason } = watchdog.check_startup_lock() {
+        snapshot.store(Arc::new(TelemetrySnapshot {
+            watchdog_tripped: true,
+            ..TelemetrySnapshot::default()
+        }));
         let _ = event_tx.try_send(EngineEvent::WatchdogTripped { reason });
     }
 
     let mut active_fan_curve: Option<FanCurve> = None;
+    let mut fan_err_reported = false;
     let mut fan_ctrl = FanController::new(
         FanController::DEFAULT_HYSTERESIS_C,
         FanController::DEFAULT_SLEW_PCT_PER_SEC,
@@ -661,18 +666,25 @@ fn run_worker(
                 slew_pct_per_sec,
             }) => {
                 if watchdog.is_tripped() {
-                    let _ = event_tx.try_send(EngineEvent::WatchdogTripped {
-                        reason:
-                            "Cannot apply fan curve while watchdog is tripped; acknowledge first."
-                                .into(),
-                    });
+                    let _ = event_tx.try_send(EngineEvent::Error(
+                        "Cannot apply fan curve while watchdog is tripped; acknowledge first."
+                            .into(),
+                    ));
+                    continue;
+                }
+                if let Err(err) = watchdog.arm_before_apply("fan_curve_apply", Instant::now()) {
+                    let _ = event_tx.try_send(EngineEvent::Error(format!(
+                        "watchdog lock write failed: {err}"
+                    )));
                     continue;
                 }
                 fan_ctrl = FanController::new(hysteresis_c, slew_pct_per_sec);
                 if let Some(duty) = last_fan_duty {
                     fan_ctrl.reset(duty.into());
                 }
+                fan_err_reported = false;
                 active_fan_curve = Some(curve);
+                let _ = event_tx.try_send(EngineEvent::TuningApplied);
             }
             Ok(EngineCmd::UpdateOsdConfig(cfg)) => {
                 osd_cfg.store(Arc::new(cfg));
@@ -749,9 +761,18 @@ fn run_worker(
                     && gpu_tel.temperature_c > 0.0
                 {
                     let target = fan_ctrl.step(gpu_tel.temperature_c, dt, curve);
-                    if let Err(err) = guard.gpu.set_fan_duty(target) {
-                        let _ = event_tx
-                            .try_send(EngineEvent::Error(format!("fan duty write failed: {err}")));
+                    match guard.gpu.set_fan_duty(target) {
+                        Ok(()) => {
+                            fan_err_reported = false;
+                        }
+                        Err(err) => {
+                            if !fan_err_reported {
+                                fan_err_reported = true;
+                                let _ = event_tx.try_send(EngineEvent::Error(format!(
+                                    "fan duty write failed: {err}"
+                                )));
+                            }
+                        }
                     }
                 }
                 if watchdog.record_healthy_tick(now) {
@@ -810,10 +831,17 @@ mod tests {
 
     #[test]
     fn set_fan_curve_is_blocked_while_watchdog_tripped() {
+        struct LockCleanup(PathBuf);
+        impl Drop for LockCleanup {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(&self.0);
+            }
+        }
         let lock = std::env::temp_dir().join(format!(
             "aether-fan-watchdog-test-{}.lock",
             std::process::id()
         ));
+        let _cleanup = LockCleanup(lock.clone());
         let _ = std::fs::remove_file(&lock);
         std::fs::write(&lock, "simulated-crash").expect("write lock");
 
@@ -838,6 +866,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(15));
         }
         assert!(saw_startup_trip, "expected startup WatchdogTripped event");
+        assert!(engine.latest_snapshot().watchdog_tripped);
 
         engine
             .send(EngineCmd::SetFanCurve {
@@ -850,7 +879,7 @@ mod tests {
         let mut saw_fan_blocked = false;
         let deadline2 = Instant::now() + Duration::from_secs(2);
         while Instant::now() < deadline2 {
-            if let Some(EngineEvent::WatchdogTripped { reason }) = engine.try_recv_event()
+            if let Some(EngineEvent::Error(reason)) = engine.try_recv_event()
                 && reason.contains("fan curve")
             {
                 saw_fan_blocked = true;
@@ -860,9 +889,7 @@ mod tests {
         }
         assert!(
             saw_fan_blocked,
-            "expected SetFanCurve to emit WatchdogTripped while tripped"
+            "expected SetFanCurve to emit Error while watchdog is tripped"
         );
-        drop(engine);
-        let _ = std::fs::remove_file(&lock);
     }
 }

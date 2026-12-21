@@ -438,6 +438,7 @@ mod win {
         bits: *mut u32,
         width: i32,
         height: i32,
+        utf16_scratch: Vec<u16>,
     }
 
     impl DibSurface {
@@ -519,6 +520,7 @@ mod win {
                 bits: raw_bits.cast::<u32>(),
                 width,
                 height,
+                utf16_scratch: Vec::with_capacity(512),
             })
         }
 
@@ -554,22 +556,23 @@ mod win {
 
             let trimmed = text_utf8.trim_end();
             if !trimmed.is_empty() {
-                let mut utf16: Vec<u16> = trimmed.encode_utf16().collect();
-                let text_len = utf16.len() as i32;
-                utf16.push(0);
+                self.utf16_scratch.clear();
+                self.utf16_scratch.extend(trimmed.encode_utf16());
+                let text_len = self.utf16_scratch.len() as i32;
+                self.utf16_scratch.push(0);
                 let mut rc = RECT {
                     left: 14,
                     top: 10,
                     right: self.width - 10,
                     bottom: self.height - 8,
                 };
-                // SAFETY: `self.hdc` owns a selected DIB and `utf16` is a non-empty NUL-terminated UTF-16 buffer.
+                // SAFETY: `self.hdc` owns a selected DIB and `utf16_scratch` is a non-empty NUL-terminated UTF-16 buffer.
                 unsafe {
                     SetBkMode(self.hdc, TRANSPARENT as i32);
                     SetTextColor(self.hdc, colorref(fg.0, fg.1, fg.2));
                     DrawTextW(
                         self.hdc,
-                        utf16.as_mut_ptr(),
+                        self.utf16_scratch.as_mut_ptr(),
                         text_len,
                         &mut rc,
                         DT_LEFT | DT_TOP | DT_NOCLIP,

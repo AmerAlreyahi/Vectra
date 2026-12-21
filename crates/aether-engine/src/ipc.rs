@@ -1,9 +1,12 @@
 //! Local daemon IPC protocol (Unix domain socket on Unix; loopback TCP on Windows).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+
+/// Maximum permitted single-line IPC message size (64 KiB) to prevent unbounded memory growth.
+pub const MAX_IPC_LINE_BYTES: u64 = 64 * 1024;
 
 /// Requests sent from desktop GUI or CLI to the Aether daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,19 +44,30 @@ pub fn handle_stream<S: std::io::Read + std::io::Write>(
     handler: &mut dyn FnMut(IpcRequest) -> IpcResponse,
 ) -> std::io::Result<()> {
     let mut line = String::new();
-    let mut reader = BufReader::new(&mut stream);
+    let mut reader = BufReader::new((&mut stream).take(MAX_IPC_LINE_BYTES + 1));
     let bytes = reader.read_line(&mut line)?;
     if bytes == 0 {
         return Ok(());
     }
-    let resp = match serde_json::from_str::<IpcRequest>(&line) {
-        Ok(req) => handler(req),
-        Err(e) => IpcResponse::Error(format!("invalid IPC request: {e}")),
+    let resp = if (bytes as u64) > MAX_IPC_LINE_BYTES || !line.ends_with('\n') {
+        IpcResponse::Error("IPC message exceeds maximum size".into())
+    } else {
+        match serde_json::from_str::<IpcRequest>(&line) {
+            Ok(req) => handler(req),
+            Err(e) => IpcResponse::Error(format!("invalid IPC request: {e}")),
+        }
     };
-    let encoded = encode_line(&resp).unwrap_or_else(|e| format!("{{\"Error\":\"{e}\"}}\n"));
+    let encoded =
+        encode_line(&resp).unwrap_or_else(|_| "{\"Error\":\"ipc encode error\"}\n".to_string());
     drop(reader);
     stream.write_all(encoded.as_bytes())?;
     stream.flush()
+}
+
+#[cfg(unix)]
+fn restrict_socket_perms(socket_path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600))
 }
 
 /// Run a single-request local IPC round-trip on Unix (`UnixListener`/`UnixStream`).
@@ -65,6 +79,7 @@ pub fn serve_once_unix(
     use std::os::unix::net::UnixListener;
     let _ = std::fs::remove_file(socket_path);
     let listener = UnixListener::bind(socket_path)?;
+    restrict_socket_perms(socket_path)?;
     let (stream, _) = listener.accept()?;
     let res = handle_stream(stream, &mut handler);
     let _ = std::fs::remove_file(socket_path);
@@ -83,9 +98,12 @@ pub fn send_unix(socket_path: &Path, req: &IpcRequest) -> Result<IpcResponse, St
         .map_err(|e| format!("ipc write failed: {e}"))?;
     stream.flush().map_err(|e| e.to_string())?;
     let mut resp_line = String::new();
-    BufReader::new(stream)
+    let bytes = BufReader::new(stream.take(MAX_IPC_LINE_BYTES + 1))
         .read_line(&mut resp_line)
         .map_err(|e| format!("ipc read failed: {e}"))?;
+    if (bytes as u64) > MAX_IPC_LINE_BYTES || !resp_line.ends_with('\n') {
+        return Err("IPC response exceeds maximum size".into());
+    }
     serde_json::from_str(&resp_line).map_err(|e| format!("ipc decode failed: {e}"))
 }
 
@@ -98,6 +116,7 @@ pub fn serve_loop_unix(
     use std::os::unix::net::UnixListener;
     let _ = std::fs::remove_file(socket_path);
     let listener = UnixListener::bind(socket_path)?;
+    restrict_socket_perms(socket_path)?;
     for incoming in listener.incoming() {
         let stream = incoming?;
         let mut should_stop = false;
@@ -171,8 +190,51 @@ pub fn send_loopback(addr_file: &Path, req: &IpcRequest) -> Result<IpcResponse, 
         .map_err(|e| format!("ipc write failed: {e}"))?;
     stream.flush().map_err(|e| e.to_string())?;
     let mut resp_line = String::new();
-    BufReader::new(stream)
+    let bytes = BufReader::new(stream.take(MAX_IPC_LINE_BYTES + 1))
         .read_line(&mut resp_line)
         .map_err(|e| format!("ipc read failed: {e}"))?;
+    if (bytes as u64) > MAX_IPC_LINE_BYTES || !resp_line.ends_with('\n') {
+        return Err("IPC response exceeds maximum size".into());
+    }
     serde_json::from_str(&resp_line).map_err(|e| format!("ipc decode failed: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    struct DuplexMock {
+        input: Cursor<Vec<u8>>,
+        output: Vec<u8>,
+    }
+
+    impl Read for DuplexMock {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.input.read(buf)
+        }
+    }
+
+    impl Write for DuplexMock {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.output.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn oversized_ipc_line_is_rejected_without_oom() {
+        let big = vec![b'a'; (MAX_IPC_LINE_BYTES as usize) * 2];
+        let mut mock = DuplexMock {
+            input: Cursor::new(big),
+            output: Vec::new(),
+        };
+        handle_stream(&mut mock, &mut |_| IpcResponse::Pong).expect("handle_stream ok");
+        let resp: IpcResponse =
+            serde_json::from_slice(&mock.output).expect("valid json error response");
+        assert!(matches!(resp, IpcResponse::Error(msg) if msg.contains("maximum size")));
+    }
 }

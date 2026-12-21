@@ -375,7 +375,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 column![
                     setting_toggle_row(
                         "Close to system tray",
-                        "Keep hardware polling and the overlay running when closing the window.",
+                        "Saved preference for upcoming tray integration (closing currently exits the window).",
                         app.config.settings.close_to_tray,
                         Message::ToggleCloseToTray,
                         t,
@@ -383,7 +383,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     divider(t),
                     setting_toggle_row(
                         "Start minimized",
-                        "Launch straight into the system tray without opening the desktop window.",
+                        "Saved preference for upcoming tray integration when launched on boot.",
                         app.config.settings.start_minimized,
                         Message::ToggleStartMinimized,
                         t,
@@ -453,7 +453,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     "Profile Switching",
                     setting_toggle_row(
                         "2D / 3D Auto-switch",
-                        "Automatically toggle between desktop and gaming profiles when games launch.",
+                        "Saved preference (automatic profile switching activates when driver writes are wired).",
                         app.config.settings.auto_switch_2d_3d,
                         Message::ToggleAutoSwitch2d3d,
                         t,
