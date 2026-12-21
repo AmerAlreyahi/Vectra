@@ -167,6 +167,7 @@ pub(crate) enum Message {
     NewProgramNameChanged(String),
     ToggleProgramRule(usize),
     AutoExcludeNonGames,
+    RefreshPrograms,
     AddCustomProgram,
     // Settings view
     SetSettingsTab(SettingsTab),
@@ -193,6 +194,7 @@ pub(crate) enum Message {
     IssueDetailsChanged(String),
     ToggleAttachDiagnostics,
     ExportReport,
+    OpenGithubIssue,
     OpenAddSensorsModal,
     CloseAddSensorsModal,
     AddExtraSensor(String),

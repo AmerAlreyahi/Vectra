@@ -1,7 +1,10 @@
-//! Windows CPU/motherboard sensors via optional PawnIO IOCTLs with live Windows PDH/System fallback.
+//! Windows CPU/motherboard sensors via optional PawnIO IOCTLs with live Windows PDH/System fallback,
+//! plus read-only active Windows display adapter enumeration (`EnumDisplayDevicesW`).
 
-use aether_core::HalError;
-use aether_hal_trait::SensorBackend;
+use aether_core::{
+    FanDutyPct, GpuInfo, GpuTelemetry, GpuTuningRequest, GpuVendor, HalError, VfCurve,
+};
+use aether_hal_trait::{GpuBackend, SensorBackend};
 
 /// Pure calculation of CPU utilization percentage from cumulative idle/kernel/user ticks.
 pub fn calc_cpu_usage_pct(prev: (u64, u64, u64), curr: (u64, u64, u64)) -> f32 {
@@ -19,6 +22,87 @@ pub fn calc_cpu_usage_pct(prev: (u64, u64, u64), curr: (u64, u64, u64)) -> f32 {
 /// Convert bytes to GiB.
 pub fn bytes_to_gb(bytes: u64) -> f32 {
     (bytes as f64 / (1024.0 * 1024.0 * 1024.0)) as f32
+}
+
+/// Parse PCI vendor enum from a Windows `DeviceID` string (e.g. `PCI\VEN_10DE&DEV_...`).
+pub fn vendor_from_device_id(device_id: &str) -> GpuVendor {
+    let upper = device_id.to_ascii_uppercase();
+    if upper.contains("VEN_10DE") {
+        GpuVendor::Nvidia
+    } else if upper.contains("VEN_1002") {
+        GpuVendor::Amd
+    } else if upper.contains("VEN_8086") {
+        GpuVendor::Intel
+    } else {
+        GpuVendor::Unknown
+    }
+}
+
+/// Read-only Windows display adapter backend reporting the real OS display adapter name
+/// (e.g. `VMware SVGA 3D`, `Microsoft Basic Display Adapter`) without faking clocks or temps.
+pub struct WindowsDisplayAdapterBackend {
+    info: GpuInfo,
+}
+
+impl WindowsDisplayAdapterBackend {
+    pub fn probe_all() -> Result<Vec<Self>, HalError> {
+        #[cfg(windows)]
+        {
+            win::enumerate_display_adapters()
+        }
+        #[cfg(not(windows))]
+        {
+            Err(HalError::BackendUnavailable(
+                "Windows display adapter enumeration is only available on Windows".into(),
+            ))
+        }
+    }
+}
+
+impl GpuBackend for WindowsDisplayAdapterBackend {
+    fn info(&self) -> &GpuInfo {
+        &self.info
+    }
+
+    fn read_telemetry(&mut self) -> Result<GpuTelemetry, HalError> {
+        Ok(GpuTelemetry {
+            id: self.info.id,
+            ..GpuTelemetry::default()
+        })
+    }
+
+    fn apply_tuning(&mut self, _request: &GpuTuningRequest) -> Result<(), HalError> {
+        Err(HalError::UnsupportedFeature(
+            "Read-only display adapter: NVIDIA NVAPI, AMD ADLX, or Intel IGCL required for tuning"
+                .into(),
+        ))
+    }
+
+    fn read_vf_curve(&mut self) -> Result<VfCurve, HalError> {
+        Err(HalError::UnsupportedFeature(
+            "Read-only display adapter: V-F curve editing requires a vendor GPU backend".into(),
+        ))
+    }
+
+    fn apply_vf_curve(&mut self, _curve: &VfCurve) -> Result<(), HalError> {
+        Err(HalError::UnsupportedFeature(
+            "Read-only display adapter: V-F curve editing requires a vendor GPU backend".into(),
+        ))
+    }
+
+    fn set_fan_duty(&mut self, _duty: FanDutyPct) -> Result<(), HalError> {
+        Err(HalError::UnsupportedFeature(
+            "Read-only display adapter: fan control requires a vendor GPU backend".into(),
+        ))
+    }
+
+    fn restore_auto_fans(&mut self) -> Result<(), HalError> {
+        Ok(())
+    }
+
+    fn reset_defaults(&mut self) -> Result<(), HalError> {
+        Ok(())
+    }
 }
 
 /// Probe optional signed `\\.\PawnIO` device first, falling back cleanly to live Windows
@@ -41,11 +125,65 @@ pub fn probe_sensor_backend() -> Result<Box<dyn SensorBackend>, HalError> {
 
 #[cfg(windows)]
 mod win {
-    use aether_core::{CpuTelemetry, HalError};
+    use aether_core::{CpuTelemetry, GpuCapabilities, GpuId, GpuInfo, GpuLimits, HalError};
     use aether_hal_trait::SensorBackend;
     use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW};
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows_sys::Win32::System::Threading::GetSystemTimes;
+
+    use super::{WindowsDisplayAdapterBackend, vendor_from_device_id};
+
+    fn utf16_nul_to_string(buf: &[u16]) -> String {
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        String::from_utf16_lossy(&buf[..len]).trim().to_string()
+    }
+
+    pub(super) fn enumerate_display_adapters() -> Result<Vec<WindowsDisplayAdapterBackend>, HalError>
+    {
+        let mut adapters: Vec<WindowsDisplayAdapterBackend> = Vec::new();
+        let mut idx: u32 = 0;
+        while idx < 32 {
+            // SAFETY: `DISPLAY_DEVICEW` is a plain C struct safe to zero-initialize.
+            let mut dd: DISPLAY_DEVICEW = unsafe { std::mem::zeroed() };
+            dd.cb = std::mem::size_of::<DISPLAY_DEVICEW>() as u32;
+            // SAFETY: `dd.cb` is set to `sizeof(DISPLAY_DEVICEW)` and null requests top-level adapters.
+            let ok = unsafe { EnumDisplayDevicesW(std::ptr::null(), idx, &mut dd, 0) };
+            if ok == 0 {
+                break;
+            }
+            idx += 1;
+            let name = utf16_nul_to_string(&dd.DeviceString);
+            if name.is_empty()
+                || adapters
+                    .iter()
+                    .any(|a| a.info.name.eq_ignore_ascii_case(&name))
+            {
+                continue;
+            }
+            let dev_id = utf16_nul_to_string(&dd.DeviceID);
+            let vendor = vendor_from_device_id(&dev_id);
+            let id = GpuId(adapters.len());
+            adapters.push(WindowsDisplayAdapterBackend {
+                info: GpuInfo {
+                    id,
+                    vendor,
+                    name,
+                    driver_version: "WDDM".into(),
+                    backend_name: "Windows Display Adapter (Read-Only)".into(),
+                    vram_total_mb: 0,
+                    limits: GpuLimits::default(),
+                    capabilities: GpuCapabilities::default(),
+                },
+            });
+        }
+        if adapters.is_empty() {
+            return Err(HalError::BackendUnavailable(
+                "no active Windows display adapters enumerated".into(),
+            ));
+        }
+        Ok(adapters)
+    }
 
     fn filetime_u64(ft: FILETIME) -> u64 {
         (u64::from(ft.dwHighDateTime) << 32) | u64::from(ft.dwLowDateTime)
@@ -85,11 +223,20 @@ mod win {
 
     pub(super) struct WindowsSystemSensorBackend {
         prev_times: Option<(u64, u64, u64)>,
+        cpu_name: String,
     }
 
     impl WindowsSystemSensorBackend {
         pub(super) fn new() -> Self {
-            let mut s = Self { prev_times: None };
+            let cpu_name = std::env::var("PROCESSOR_IDENTIFIER")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Windows CPU".into());
+            let mut s = Self {
+                prev_times: None,
+                cpu_name,
+            };
             let _ = s.read_times();
             s
         }
@@ -103,8 +250,7 @@ mod win {
             if ok == 0 {
                 return None;
             }
-            let tup = (filetime_u64(idle), filetime_u64(kernel), filetime_u64(user));
-            Some(tup)
+            Some((filetime_u64(idle), filetime_u64(kernel), filetime_u64(user)))
         }
     }
 
@@ -138,7 +284,7 @@ mod win {
             }
 
             Ok(CpuTelemetry {
-                name: "Windows CPU".into(),
+                name: self.cpu_name.clone(),
                 source: "WindowsSystem (PDH fallback)".into(),
                 package_temp_c: None,
                 utilization_pct: util,
@@ -161,5 +307,21 @@ mod tests {
         // delta idle = 50, delta kernel = 100, delta user = 100 => total = 200, busy = 150 => 75%
         assert!((pct - 75.0).abs() < 0.01);
         assert!((bytes_to_gb(16 * 1024 * 1024 * 1024) - 16.0).abs() < 0.01);
+        assert_eq!(
+            vendor_from_device_id(r"PCI\VEN_10DE&DEV_2204"),
+            GpuVendor::Nvidia
+        );
+        assert_eq!(
+            vendor_from_device_id(r"PCI\VEN_1002&DEV_744C"),
+            GpuVendor::Amd
+        );
+        assert_eq!(
+            vendor_from_device_id(r"PCI\VEN_8086&DEV_56A0"),
+            GpuVendor::Intel
+        );
+        assert_eq!(
+            vendor_from_device_id(r"PCI\VEN_15AD&DEV_0405"),
+            GpuVendor::Unknown
+        );
     }
 }

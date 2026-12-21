@@ -1,5 +1,6 @@
 //! Elm-architecture application state and transitions for Aether Desktop.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use aether_core::{
@@ -7,9 +8,11 @@ use aether_core::{
     OverlayState, ProgramRule, TelemetrySnapshot, VfCurve,
 };
 use aether_engine::{
-    EngineBackendMode, EngineCmd, EngineEvent, EngineHandle, ProfileStore, discover_installed_games,
+    EngineBackendMode, EngineCmd, EngineEvent, EngineHandle, ProfileStore, discover_system_apps,
+    extract_app_icon,
 };
 use aether_ui_kit::{MatteThemeKind, move_item};
+use iced::widget::image;
 
 pub(crate) use crate::messages::{
     CurveDrawMode, CurveTab, InspectorTab, IssueType, Message, OsdLayoutPreset, OsdScene,
@@ -73,6 +76,7 @@ pub(crate) struct AetherApp {
     pub(crate) prog_search: String,
     pub(crate) new_program_exe: String,
     pub(crate) new_program_name: String,
+    pub(crate) app_icons: HashMap<String, image::Handle>,
     // Settings
     pub(crate) settings_tab: SettingsTab,
     #[cfg(not(feature = "ms_store"))]
@@ -113,14 +117,31 @@ impl AetherApp {
         };
         let store = ProfileStore::new(cfg_path);
         let mut config = store.load().unwrap_or_default();
+        let mut app_icons: HashMap<String, image::Handle> = HashMap::new();
         if !mock_mode {
-            for discovered in discover_installed_games() {
+            for existing in &config.programs {
+                if let Some(ref path) = existing.exe_path
+                    && let Some((w, h, rgba)) = extract_app_icon(path)
+                {
+                    app_icons.insert(
+                        existing.exe_name.to_ascii_lowercase(),
+                        image::Handle::from_rgba(w, h, rgba),
+                    );
+                }
+            }
+            for item in discover_system_apps() {
+                let key = item.rule.exe_name.to_ascii_lowercase();
+                if let Some((w, h, rgba)) = item.icon_rgba {
+                    app_icons
+                        .entry(key)
+                        .or_insert_with(|| image::Handle::from_rgba(w, h, rgba));
+                }
                 if !config
                     .programs
                     .iter()
-                    .any(|p| p.exe_name.eq_ignore_ascii_case(&discovered.exe_name))
+                    .any(|p| p.exe_name.eq_ignore_ascii_case(&item.rule.exe_name))
                 {
-                    config.programs.push(discovered);
+                    config.programs.push(item.rule);
                 }
             }
         }
@@ -148,7 +169,7 @@ impl AetherApp {
                 Duration::from_secs(10),
                 config.osd.clone(),
                 config.programs.clone(),
-                true,
+                false,
             )
             .ok()
         };
@@ -168,7 +189,7 @@ impl AetherApp {
             .map(|p| p.fan_curve.clone())
             .unwrap_or_else(FanCurve::balanced_default);
 
-        let app = Self {
+        let mut app = Self {
             config,
             store,
             engine,
@@ -198,6 +219,7 @@ impl AetherApp {
             prog_search: String::new(),
             new_program_exe: String::new(),
             new_program_name: String::new(),
+            app_icons,
             settings_tab: SettingsTab::General,
             #[cfg(not(feature = "ms_store"))]
             update_status: "Up to date (v0.1.0)".into(),
@@ -211,30 +233,41 @@ impl AetherApp {
             add_sensors_modal_open: false,
             sensor_library_search: String::new(),
         };
-        if !mock_mode && app.config.settings.apply_at_startup && !app.snapshot.watchdog_tripped {
+        if !mock_mode
+            && !app.is_read_only_gpu()
+            && app.config.settings.apply_at_startup
+            && !app.snapshot.watchdog_tripped
+        {
             app.apply_active_profile_to_engine();
         }
         app
+    }
+
+    pub(crate) fn is_read_only_gpu(&self) -> bool {
+        matches!(
+            self.engine.as_ref().map(|e| e.backend_mode()),
+            Some(EngineBackendMode::LiveReadOnly)
+        )
     }
 
     pub(crate) fn gpu_name(&self) -> &str {
         self.engine
             .as_ref()
             .map(|e| e.gpu_info().name.as_str())
-            .unwrap_or("GeForce RTX 3090 (Simulated)")
+            .unwrap_or("No GPU Detected")
     }
 
     pub(crate) fn driver_version(&self) -> &str {
         self.engine
             .as_ref()
             .map(|e| e.gpu_info().driver_version.as_str())
-            .unwrap_or("unknown")
+            .unwrap_or("—")
     }
 
     pub(crate) fn backend_label(&self) -> &'static str {
         match self.engine.as_ref().map(|e| e.backend_mode()) {
             Some(EngineBackendMode::Live) => "Live",
-            Some(EngineBackendMode::MockFallback) => "FallbackMock",
+            Some(EngineBackendMode::LiveReadOnly) => "Read-Only",
             _ => "MockGPU",
         }
     }
@@ -274,7 +307,13 @@ impl AetherApp {
         }
     }
 
-    fn apply_active_profile_to_engine(&self) {
+    fn apply_active_profile_to_engine(&mut self) {
+        if self.is_read_only_gpu() {
+            self.status_toast = Some(
+                "Read-only display adapter: vendor GPU driver required to apply tuning".into(),
+            );
+            return;
+        }
         if let (Some(engine), Ok(p)) = (&self.engine, self.config.active_profile()) {
             let fan_mode = match self.fan_mode_kind {
                 0 => FanMode::Auto,
@@ -693,6 +732,27 @@ impl AetherApp {
                 self.sync_programs();
                 self.status_toast = Some("Excluded all non-game GPU apps".into());
             }
+            Message::RefreshPrograms => {
+                let discovered = discover_system_apps();
+                let count = discovered.len();
+                for item in discovered {
+                    let key = item.rule.exe_name.to_ascii_lowercase();
+                    if let Some((w, h, rgba)) = item.icon_rgba {
+                        self.app_icons
+                            .insert(key, image::Handle::from_rgba(w, h, rgba));
+                    }
+                    if !self
+                        .config
+                        .programs
+                        .iter()
+                        .any(|p| p.exe_name.eq_ignore_ascii_case(&item.rule.exe_name))
+                    {
+                        self.config.programs.push(item.rule);
+                    }
+                }
+                self.sync_programs();
+                self.status_toast = Some(format!("Detected {count} apps on this machine"));
+            }
             Message::AddCustomProgram => {
                 let raw_exe = self.new_program_exe.trim();
                 if raw_exe.is_empty() {
@@ -719,6 +779,7 @@ impl AetherApp {
                 };
                 self.config.programs.push(ProgramRule {
                     exe_name: exe_name.clone(),
+                    exe_path: None,
                     display_name,
                     category: "Game".into(),
                     overlay_state: OverlayState::Active,
@@ -822,6 +883,47 @@ impl AetherApp {
                 }
                 Err(e) => self.status_toast = Some(e),
             },
+            Message::OpenGithubIssue => {
+                let kind = match self.issue_type {
+                    IssueType::Bug => "Bug",
+                    IssueType::Sensor => "GPU/Sensor",
+                    IssueType::Feature => "Feature",
+                };
+                let title = if self.issue_title.trim().is_empty() {
+                    format!("[{kind}] ")
+                } else {
+                    format!("[{kind}] {}", self.issue_title.trim())
+                };
+                let diag = if self.attach_diagnostics {
+                    format!("\n\nDiagnostics:\n{}", self.diagnostics_line())
+                } else {
+                    String::new()
+                };
+                let body = format!(
+                    "Aether v{}\nOS: {}\n\n{}{diag}",
+                    env!("CARGO_PKG_VERSION"),
+                    std::env::consts::OS,
+                    self.issue_details.trim()
+                );
+                let url = format!(
+                    "https://github.com/AmerAlreyahi/Vectra/issues/new?title={}&body={}",
+                    percent_encode(&title),
+                    percent_encode(&body)
+                );
+                std::thread::Builder::new()
+                    .name("aether-open-url".into())
+                    .spawn(move || {
+                        #[cfg(windows)]
+                        let _ = std::process::Command::new("rundll32")
+                            .args(["url.dll,FileProtocolHandler", &url])
+                            .spawn();
+                        #[cfg(target_os = "linux")]
+                        let _ = std::process::Command::new("xdg-open").arg(&url).spawn();
+                    })
+                    .ok();
+                self.status_toast = Some("Opening GitHub issue page in your browser".into());
+                self.report_modal_open = false;
+            }
             Message::OpenAddSensorsModal => self.add_sensors_modal_open = true,
             Message::CloseAddSensorsModal => self.add_sensors_modal_open = false,
             Message::AddExtraSensor(id) => {
@@ -837,4 +939,15 @@ impl AetherApp {
             Message::SensorLibrarySearchChanged(q) => self.sensor_library_search = q,
         }
     }
+}
+
+fn percent_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }

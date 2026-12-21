@@ -241,6 +241,8 @@ impl Default for OsdConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProgramRule {
     pub exe_name: String,
+    #[serde(default)]
+    pub exe_path: Option<String>,
     pub display_name: String,
     pub category: String,
     pub overlay_state: OverlayState,
@@ -313,44 +315,7 @@ impl Default for AetherConfig {
             profiles_locked: false,
             profiles: ProfileSlot::default_slots(),
             osd: OsdConfig::default(),
-            programs: vec![
-                ProgramRule {
-                    exe_name: "Client-Win64-Shipping.exe".into(),
-                    display_name: "Wuthering Waves".into(),
-                    category: "Game".into(),
-                    overlay_state: OverlayState::Active,
-                    profile_slot: Some(3),
-                    fps_limit: Some(120),
-                    user_override: false,
-                },
-                ProgramRule {
-                    exe_name: "chrome.exe".into(),
-                    display_name: "Google Chrome".into(),
-                    category: "GPU App".into(),
-                    overlay_state: OverlayState::Excluded,
-                    profile_slot: None,
-                    fps_limit: None,
-                    user_override: false,
-                },
-                ProgramRule {
-                    exe_name: "Discord.exe".into(),
-                    display_name: "Discord".into(),
-                    category: "GPU App".into(),
-                    overlay_state: OverlayState::Excluded,
-                    profile_slot: None,
-                    fps_limit: None,
-                    user_override: false,
-                },
-                ProgramRule {
-                    exe_name: "Code.exe".into(),
-                    display_name: "Visual Studio Code".into(),
-                    category: "GPU App".into(),
-                    overlay_state: OverlayState::Excluded,
-                    profile_slot: None,
-                    fps_limit: None,
-                    user_override: false,
-                },
-            ],
+            programs: Vec::new(),
             settings: AppSettings::default(),
         }
     }

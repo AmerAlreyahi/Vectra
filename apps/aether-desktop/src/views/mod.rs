@@ -112,35 +112,35 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     let nav_items = vec![
         NavItem {
             label: "Tune",
-            short_glyph: "T",
+            short_glyph: "tune",
             badge: None,
             active: app.active_view == ViewId::Tune,
             on_press: Message::SwitchView(ViewId::Tune),
         },
         NavItem {
             label: "Curves",
-            short_glyph: "C",
+            short_glyph: "curves",
             badge: None,
             active: app.active_view == ViewId::Curves,
             on_press: Message::SwitchView(ViewId::Curves),
         },
         NavItem {
             label: "OSD & Sensors",
-            short_glyph: "O",
+            short_glyph: "osd",
             badge: Some(app.active_sensor_count().to_string()),
             active: app.active_view == ViewId::Osd,
             on_press: Message::SwitchView(ViewId::Osd),
         },
         NavItem {
             label: "Programs",
-            short_glyph: "P",
+            short_glyph: "programs",
             badge: Some(app.excluded_program_count().to_string()),
             active: app.active_view == ViewId::Programs,
             on_press: Message::SwitchView(ViewId::Programs),
         },
         NavItem {
             label: "Settings",
-            short_glyph: "S",
+            short_glyph: "settings",
             badge: None,
             active: app.active_view == ViewId::Settings,
             on_press: Message::SwitchView(ViewId::Settings),
@@ -150,14 +150,18 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     let footer_items = vec![
         NavItem {
             label: "Report issue",
-            short_glyph: "!",
+            short_glyph: "report",
             badge: None,
             active: false,
             on_press: Message::OpenReportModal,
         },
         NavItem {
             label: "Collapse",
-            short_glyph: if app.sidebar_collapsed { ">" } else { "<" },
+            short_glyph: if app.sidebar_collapsed {
+                "expand"
+            } else {
+                "collapse"
+            },
             badge: None,
             active: false,
             on_press: Message::ToggleSidebar,

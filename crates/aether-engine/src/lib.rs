@@ -12,9 +12,10 @@ pub mod updater;
 pub mod watchdog;
 
 pub use app_filter::{
-    AppFilterDecision, AutoProfileSwitcher, BUILTIN_DENYLIST, DiscoveredGame, SmartAppFilter,
-    discover_installed_games, parse_epic_manifest, parse_steam_appmanifest,
-    parse_steam_library_folders, scan_epic_manifests_dir, scan_steam_root,
+    AppFilterDecision, AutoProfileSwitcher, BUILTIN_DENYLIST, DiscoveredAppWithIcon,
+    DiscoveredGame, SmartAppFilter, discover_installed_games, discover_system_apps,
+    extract_app_icon, parse_epic_manifest, parse_steam_appmanifest, parse_steam_library_folders,
+    scan_epic_manifests_dir, scan_steam_root,
 };
 pub use arc_swap::ArcSwap as Bus;
 pub use fan_controller::FanController;
@@ -132,7 +133,8 @@ mod tests {
         let filter = SmartAppFilter::new(
             vec![ProgramRule {
                 exe_name: "Client-Win64-Shipping.exe".into(),
-                display_name: "Wuthering Waves".into(),
+                exe_path: None,
+                display_name: "Sample Game".into(),
                 category: "Game".into(),
                 overlay_state: OverlayState::Active,
                 profile_slot: Some(3),
@@ -250,6 +252,7 @@ mod tests {
         let filter = SmartAppFilter::new(
             vec![ProgramRule {
                 exe_name: "game.exe".into(),
+                exe_path: None,
                 display_name: "Game".into(),
                 category: "Game".into(),
                 overlay_state: OverlayState::Active,
@@ -442,6 +445,7 @@ mod tests {
         engine
             .send(EngineCmd::UpdateProgramRules(vec![ProgramRule {
                 exe_name: "game.exe".into(),
+                exe_path: None,
                 display_name: "Game".into(),
                 category: "Game".into(),
                 overlay_state: OverlayState::Active,

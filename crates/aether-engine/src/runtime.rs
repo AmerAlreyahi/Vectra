@@ -20,12 +20,75 @@ use crate::fan_controller::FanController;
 use crate::frametime::FrametimeTracker;
 use crate::watchdog::{OcWatchdog, WatchdogState};
 
-/// Indicates whether the running engine uses live hardware, explicit mock, or fallback mock.
+/// Indicates whether the running engine uses full live GPU tuning, read-only adapter telemetry, or explicit `--mock`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineBackendMode {
     Live,
+    LiveReadOnly,
     Mock,
-    MockFallback,
+}
+
+struct ReadOnlyNoGpuBackend {
+    info: GpuInfo,
+}
+
+impl ReadOnlyNoGpuBackend {
+    fn new(name: impl Into<String>) -> Self {
+        Self {
+            info: GpuInfo {
+                id: aether_core::GpuId(0),
+                vendor: aether_core::GpuVendor::Unknown,
+                name: name.into(),
+                driver_version: "—".into(),
+                backend_name: "Read-Only (No Supported GPU)".into(),
+                vram_total_mb: 0,
+                limits: aether_core::GpuLimits::default(),
+                capabilities: aether_core::GpuCapabilities::default(),
+            },
+        }
+    }
+}
+
+impl GpuBackend for ReadOnlyNoGpuBackend {
+    fn info(&self) -> &GpuInfo {
+        &self.info
+    }
+
+    fn read_telemetry(&mut self) -> Result<aether_core::GpuTelemetry, HalError> {
+        Ok(aether_core::GpuTelemetry::default())
+    }
+
+    fn apply_tuning(&mut self, _request: &GpuTuningRequest) -> Result<(), HalError> {
+        Err(HalError::UnsupportedFeature(
+            "No supported GPU backend available for tuning".into(),
+        ))
+    }
+
+    fn read_vf_curve(&mut self) -> Result<VfCurve, HalError> {
+        Err(HalError::UnsupportedFeature(
+            "No supported GPU backend available".into(),
+        ))
+    }
+
+    fn apply_vf_curve(&mut self, _curve: &VfCurve) -> Result<(), HalError> {
+        Err(HalError::UnsupportedFeature(
+            "No supported GPU backend available".into(),
+        ))
+    }
+
+    fn set_fan_duty(&mut self, _duty: aether_core::FanDutyPct) -> Result<(), HalError> {
+        Err(HalError::UnsupportedFeature(
+            "No supported GPU backend available".into(),
+        ))
+    }
+
+    fn restore_auto_fans(&mut self) -> Result<(), HalError> {
+        Ok(())
+    }
+
+    fn reset_defaults(&mut self) -> Result<(), HalError> {
+        Ok(())
+    }
 }
 
 /// Commands dispatched from UI or CLI to the dedicated hardware thread.
@@ -391,19 +454,27 @@ fn probe_platform_hardware(allow_mock_fallback: bool) -> std::io::Result<ProbedH
                 sensor,
             ));
         }
-        if allow_mock_fallback {
-            let mock = MockGpuBackend::new_default();
-            let info = mock.info().clone();
+        if let Ok(mut gpus) = aether_hal_win_sensors::WindowsDisplayAdapterBackend::probe_all() {
+            let infos: Vec<GpuInfo> = gpus.iter().map(|g| g.info().clone()).collect();
             return Ok((
-                EngineBackendMode::MockFallback,
-                Box::new(mock),
-                vec![info],
+                EngineBackendMode::LiveReadOnly,
+                Box::new(gpus.remove(0)),
+                infos,
                 sensor,
             ));
         }
-        Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "no live Windows GPU backend available",
+        if allow_mock_fallback {
+            let mock = MockGpuBackend::new_default();
+            let info = mock.info().clone();
+            return Ok((EngineBackendMode::Mock, Box::new(mock), vec![info], sensor));
+        }
+        let ro = ReadOnlyNoGpuBackend::new("No Supported GPU Detected");
+        let info = ro.info().clone();
+        Ok((
+            EngineBackendMode::LiveReadOnly,
+            Box::new(ro),
+            vec![info],
+            sensor,
         ))
     }
     #[cfg(target_os = "linux")]
@@ -431,16 +502,15 @@ fn probe_platform_hardware(allow_mock_fallback: bool) -> std::io::Result<ProbedH
         if allow_mock_fallback {
             let mock = MockGpuBackend::new_default();
             let info = mock.info().clone();
-            return Ok((
-                EngineBackendMode::MockFallback,
-                Box::new(mock),
-                vec![info],
-                sensor,
-            ));
+            return Ok((EngineBackendMode::Mock, Box::new(mock), vec![info], sensor));
         }
-        Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            "no live Linux GPU backend available",
+        let ro = ReadOnlyNoGpuBackend::new("No Supported GPU Detected");
+        let info = ro.info().clone();
+        Ok((
+            EngineBackendMode::LiveReadOnly,
+            Box::new(ro),
+            vec![info],
+            sensor,
         ))
     }
     #[cfg(not(any(windows, target_os = "linux")))]
@@ -449,15 +519,19 @@ fn probe_platform_hardware(allow_mock_fallback: bool) -> std::io::Result<ProbedH
             let mock = MockGpuBackend::new_default();
             let info = mock.info().clone();
             Ok((
-                EngineBackendMode::MockFallback,
+                EngineBackendMode::Mock,
                 Box::new(mock.clone()),
                 vec![info],
                 Some(Box::new(mock)),
             ))
         } else {
-            Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "no live GPU backend compiled for this platform",
+            let ro = ReadOnlyNoGpuBackend::new("No Supported GPU Detected");
+            let info = ro.info().clone();
+            Ok((
+                EngineBackendMode::LiveReadOnly,
+                Box::new(ro),
+                vec![info],
+                None,
             ))
         }
     }

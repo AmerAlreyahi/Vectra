@@ -94,44 +94,55 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let pos_options = ["Top Left", "Top Right", "Bottom Left", "Bottom Right"];
 
     let gpu = app.snapshot.gpus.first();
-    let temp = gpu.map(|g| g.temperature_c).unwrap_or(61.0);
-    let util = gpu.map(|g| g.utilization_pct).unwrap_or(84.0);
-    let clk = gpu.map(|g| g.core_clock_mhz).unwrap_or(1749);
-    let pwr = gpu.map(|g| g.power_watts).unwrap_or(232.0);
-    let vram = gpu.map(|g| g.vram_used_mb).unwrap_or(8420);
-    let cpu_t = app.snapshot.cpu.package_temp_c.unwrap_or(58.0);
-    let fps = if app.snapshot.frames.fps > 0.0 {
-        app.snapshot.frames.fps
+    let temp = gpu.map(|g| g.temperature_c).filter(|&v| v > 0.0);
+    let util = gpu.map(|g| g.utilization_pct).filter(|&v| v > 0.0);
+    let clk = gpu.map(|g| g.core_clock_mhz).filter(|&v| v > 0);
+    let pwr = gpu.map(|g| g.power_watts).filter(|&v| v > 0.0);
+    let vram = gpu.map(|g| g.vram_used_mb).filter(|&v| v > 0);
+    let cpu_t = app.snapshot.cpu.package_temp_c;
+    let cpu_util = app.snapshot.cpu.utilization_pct;
+    let ram_used = app.snapshot.cpu.ram_used_gb;
+    let fps = (app.snapshot.frames.fps > 0.0).then_some(app.snapshot.frames.fps);
+    let ft_ms =
+        (app.snapshot.frames.frametime_ms > 0.0).then_some(app.snapshot.frames.frametime_ms);
+
+    let fmt_opt = |opt: Option<String>| opt.unwrap_or_else(|| "—".into());
+    let gpu_line = format!(
+        "{}   {}   {}   {}",
+        fmt_opt(temp.map(|v| format!("{v:.0} C"))),
+        fmt_opt(util.map(|v| format!("{v:.0}%"))),
+        fmt_opt(clk.map(|v| format!("{v} MHz"))),
+        fmt_opt(pwr.map(|v| format!("{v:.0} W"))),
+    );
+    let vram_line = fmt_opt(vram.map(|v| format!("{v} MB")));
+    let cpu_line = if let Some(ct) = cpu_t {
+        format!("{ct:.0} C   {cpu_util:.0}%")
+    } else if ram_used > 0.0 {
+        format!("{cpu_util:.0}%   {ram_used:.1} GB RAM")
     } else {
-        141.0
+        format!("{cpu_util:.0}%")
+    };
+    let fps_line = fmt_opt(fps.map(|v| format!("{v:.0} FPS")));
+    let perf_line = match (fps, ft_ms) {
+        (Some(f), Some(ms)) => format!("{f:.0} FPS   {ms:.1} ms"),
+        (Some(f), None) => format!("{f:.0} FPS"),
+        _ => "—".into(),
     };
 
     let osd_box_content: Element<'a, Message> = match app.osd_layout {
-        OsdLayoutPreset::FpsOnly => text(format!("{fps:.0} FPS"))
+        OsdLayoutPreset::FpsOnly => text(fps_line)
             .size(16)
             .font(MONO_FONT)
             .color(fps_col)
             .into(),
         OsdLayoutPreset::TopBar => row![
             text("GPU0").size(12).font(MONO_FONT).color(grp_col),
-            text(format!("{temp:.0} C  {util:.0}%  {clk} MHz  {pwr:.0} W"))
-                .size(12)
-                .font(MONO_FONT)
-                .color(val_col),
+            text(gpu_line).size(12).font(MONO_FONT).color(val_col),
             text("MEM").size(12).font(MONO_FONT).color(grp_col),
-            text(format!("{vram} MB"))
-                .size(12)
-                .font(MONO_FONT)
-                .color(val_col),
+            text(vram_line).size(12).font(MONO_FONT).color(val_col),
             text("CPU").size(12).font(MONO_FONT).color(grp_col),
-            text(format!("{cpu_t:.0} C"))
-                .size(12)
-                .font(MONO_FONT)
-                .color(val_col),
-            text(format!("{fps:.0} FPS"))
-                .size(12)
-                .font(MONO_FONT)
-                .color(fps_col),
+            text(cpu_line).size(12).font(MONO_FONT).color(val_col),
+            text(fps_line).size(12).font(MONO_FONT).color(fps_col),
         ]
         .spacing(12)
         .into(),
@@ -142,13 +153,10 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .iter()
                 .map(|g| {
                     let (vals, col) = match g.id.as_str() {
-                        "gpu0" => (
-                            format!("{temp:.0} C   {util:.0}%   {clk} MHz   {pwr:.0} W"),
-                            val_col,
-                        ),
-                        "vram" => (format!("{vram} MB"), val_col),
-                        "cpu" => (format!("{cpu_t:.0} C"), val_col),
-                        "perf" => (format!("{fps:.0} FPS   7.1 ms"), fps_col),
+                        "gpu0" => (gpu_line.clone(), val_col),
+                        "vram" => (vram_line.clone(), val_col),
+                        "cpu" => (cpu_line.clone(), val_col),
+                        "perf" => (perf_line.clone(), fps_col),
                         _ => (format!("{} metrics", g.metrics.len()), val_col),
                     };
                     row![
@@ -336,12 +344,17 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .width(Length::Fill);
 
     // Bottom Left: Hardware Sensors by Device Tree
+    let cpu_cat_title = if app.snapshot.cpu.name.is_empty() {
+        "CPU".to_string()
+    } else {
+        format!("CPU · {}", app.snapshot.cpu.name)
+    };
     let cats = [
-        ("gpu0", "GPU 0 · GeForce RTX 3090"),
-        ("vram", "Memory & VRAM"),
-        ("cpu", "CPU · Ryzen 9 7950X"),
-        ("perf", "Performance · PresentMon"),
-        ("sys", "System & Network"),
+        ("gpu0", format!("GPU 0 · {}", app.gpu_name())),
+        ("vram", "Memory & VRAM".to_string()),
+        ("cpu", cpu_cat_title),
+        ("perf", "Performance · Frametime".to_string()),
+        ("sys", "System & Network".to_string()),
     ];
     let q = app.sensor_search.to_ascii_lowercase();
     let mut tree_rows: Vec<Element<'a, Message>> = Vec::new();

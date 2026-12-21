@@ -1,4 +1,4 @@
-//! Programs view: Smart App Filter allowlist/denylist rules with exclusion badges.
+//! Programs view: real running/installed app discovery with native `.exe` icons and Smart App Filter rules.
 
 use aether_core::OverlayState;
 use aether_ui_kit::{
@@ -6,7 +6,7 @@ use aether_ui_kit::{
     rounded_dropdown, status_pill,
 };
 use iced::border::Radius;
-use iced::widget::{column, container, row, text};
+use iced::widget::{column, container, image, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::state::{AetherApp, Message, ProgramFilterTab};
@@ -23,13 +23,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let header = row![
         column![
-            text(format!("{total}/{total} Programs")).size(24).color(t.text_primary),
-            text("Detected games and hardware-accelerated GPU apps. Exclude any app so the overlay never attaches to it.")
+            text(format!("{total} Programs")).size(24).color(t.text_primary),
+            text("Detected desktop apps and installed games on this machine. Exclude any app so the overlay never attaches to it.")
                 .size(13)
                 .color(t.text_secondary),
         ]
         .spacing(4)
         .width(Length::Fill),
+        btn_secondary("Refresh apps", Message::RefreshPrograms, t),
         btn_secondary("Auto-exclude non-games", Message::AutoExcludeNonGames, t),
     ]
     .spacing(8)
@@ -39,7 +40,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let add_bar = card(
         row![
             container(matte_input(
-                "Executable (e.g. eldenring.exe)",
+                "Executable (e.g. game.exe)",
                 &app.new_program_exe,
                 Message::NewProgramExeChanged,
                 t
@@ -63,7 +64,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let tabs = row![
         pill_tab(
-            format!("All GPU apps {total}"),
+            format!("All apps {total}"),
             app.prog_filter == ProgramFilterTab::All,
             Message::SetProgramFilter(ProgramFilterTab::All),
             t,
@@ -83,7 +84,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     ]
     .spacing(8);
 
-    let categories = ["All categories", "Game", "GPU App"];
+    let categories = ["All categories", "Game", "App", "GPU App"];
     let filters = row![
         matte_input(
             "Filter by app name or executable...",
@@ -123,24 +124,47 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         })
         .map(|(idx, p)| {
             let is_excl = p.overlay_state == OverlayState::Excluded;
-            let badge_char = p.display_name.chars().next().unwrap_or('A').to_string();
-            let icon = container(text(badge_char).size(15).color(Color::WHITE))
+            let icon_key = p.exe_name.to_ascii_lowercase();
+            let icon: Element<'a, Message> = if let Some(handle) = app.app_icons.get(&icon_key) {
+                container(
+                    image(handle.clone())
+                        .width(Length::Fixed(28.0))
+                        .height(Length::Fixed(28.0)),
+                )
                 .width(Length::Fixed(36.0))
                 .height(Length::Fixed(36.0))
                 .align_x(Alignment::Center)
                 .align_y(Alignment::Center)
                 .style(move |_| container::Style {
-                    background: Some(Background::Color(if is_excl {
-                        Color::from_rgb8(0x47, 0x55, 0x69)
-                    } else {
-                        t.accent_solid
-                    })),
+                    background: Some(Background::Color(t.bg_hover)),
                     border: Border {
                         radius: Radius::from(9.0),
                         ..Default::default()
                     },
                     ..Default::default()
-                });
+                })
+                .into()
+            } else {
+                let badge_char = p.display_name.chars().next().unwrap_or('A').to_string();
+                container(text(badge_char).size(14).color(Color::WHITE))
+                    .width(Length::Fixed(36.0))
+                    .height(Length::Fixed(36.0))
+                    .align_x(Alignment::Center)
+                    .align_y(Alignment::Center)
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(if is_excl {
+                            Color::from_rgb8(0x47, 0x55, 0x69)
+                        } else {
+                            t.accent_solid
+                        })),
+                        border: Border {
+                            radius: Radius::from(9.0),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    })
+                    .into()
+            };
 
             let excl_mark: Element<'a, Message> = if is_excl {
                 container(text("-").size(10).color(Color::WHITE))
@@ -211,12 +235,33 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         })
         .collect();
 
+    let list_body: Element<'a, Message> = if rows.is_empty() {
+        container(
+            column![
+                text("No matching programs found")
+                    .size(14)
+                    .color(t.text_primary),
+                text("Click \"Refresh apps\" to scan running desktop apps and installed games, or add an executable above.")
+                    .size(12)
+                    .color(t.text_muted),
+            ]
+            .spacing(4)
+            .align_x(Alignment::Center),
+        )
+        .width(Length::Fill)
+        .padding(Padding::from([24, 16]))
+        .align_x(Alignment::Center)
+        .into()
+    } else {
+        column(rows).spacing(12).width(Length::Fill).into()
+    };
+
     column![
         header,
         add_bar,
         tabs,
         filters,
-        card(column(rows).spacing(12).width(Length::Fill), t).width(Length::Fill),
+        card(list_body, t).width(Length::Fill),
     ]
     .spacing(16)
     .width(Length::Fill)

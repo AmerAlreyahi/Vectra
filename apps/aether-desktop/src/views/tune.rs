@@ -13,12 +13,17 @@ use crate::state::{AetherApp, Message, SettingsTab, ViewId};
 
 pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
     let gpu = app.snapshot.gpus.first();
-    let core_mhz = gpu.map(|g| g.core_clock_mhz).unwrap_or(1749);
-    let mem_mhz = gpu.map(|g| g.mem_clock_mhz).unwrap_or(9685);
-    let volt_mv = gpu.map(|g| g.voltage_mv).unwrap_or(875);
-    let temp_c = gpu.map(|g| g.temperature_c).unwrap_or(61.0);
-    let power_w = gpu.map(|g| g.power_watts).unwrap_or(232.0);
-    let fan_pct = gpu.map(|g| g.fan_duty_pct).unwrap_or(49);
+    let ro = app.is_read_only_gpu();
+    let core_mhz = gpu.map(|g| g.core_clock_mhz).filter(|&v| v > 0);
+    let mem_mhz = gpu.map(|g| g.mem_clock_mhz).filter(|&v| v > 0);
+    let volt_mv = gpu.map(|g| g.voltage_mv).filter(|&v| v > 0);
+    let temp_c = gpu.map(|g| g.temperature_c).filter(|&v| v > 0.0);
+    let power_w = gpu.map(|g| g.power_watts).filter(|&v| v > 0.0);
+    let fan_pct = gpu.map(|g| g.fan_duty_pct).filter(|&v| v > 0);
+
+    let cpu_util = app.snapshot.cpu.utilization_pct;
+    let ram_used = app.snapshot.cpu.ram_used_gb;
+    let ram_total = app.snapshot.cpu.ram_total_gb;
 
     let header = row![
         column![
@@ -30,8 +35,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .spacing(4)
         .width(Length::Fill),
         status_pill(
-            format!("Driver {}", app.driver_version()),
-            t.success_dot,
+            if ro {
+                "Read-only adapter".into()
+            } else {
+                format!("Driver {}", app.driver_version())
+            },
+            if ro { t.warn_text } else { t.success_dot },
             t.bg_card,
             t.text_secondary,
         ),
@@ -39,12 +48,48 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .align_y(Alignment::Center)
     .width(Length::Fill);
 
+    let kpi_4 = if let Some(tc) = temp_c {
+        kpi_card(
+            "Temp · Power",
+            format!(
+                "{} · {}",
+                power_w
+                    .map(|w| format!("{w:.0} W"))
+                    .unwrap_or_else(|| "—".into()),
+                fan_pct
+                    .map(|f| format!("{f}%"))
+                    .unwrap_or_else(|| "—".into())
+            ),
+            format!("{tc:.0} C"),
+            tc / 100.0,
+            t.success_dot,
+            t.success_text,
+            t,
+        )
+    } else {
+        kpi_card(
+            "System CPU · RAM",
+            if ram_total > 0.0 {
+                format!("{ram_used:.1} / {ram_total:.1} GB")
+            } else {
+                "—".into()
+            },
+            format!("{cpu_util:.0}%"),
+            (cpu_util / 100.0).clamp(0.0, 1.0),
+            t.accent,
+            t.text_primary,
+            t,
+        )
+    };
+
     let kpis = row![
         kpi_card(
             "Core Clock",
             "MHz".into(),
-            format!("{core_mhz}"),
-            (core_mhz as f32) / 2400.0,
+            core_mhz
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "—".into()),
+            core_mhz.map(|v| (v as f32) / 2400.0).unwrap_or(0.0),
             t.accent,
             t.text_primary,
             t
@@ -52,8 +97,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         kpi_card(
             "Memory Clock",
             "MHz".into(),
-            format!("{mem_mhz}"),
-            (mem_mhz as f32) / 11500.0,
+            mem_mhz.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+            mem_mhz.map(|v| (v as f32) / 11500.0).unwrap_or(0.0),
             t.accent,
             t.text_primary,
             t
@@ -61,21 +106,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         kpi_card(
             "Core Voltage",
             "mV".into(),
-            format!("{volt_mv}"),
-            (volt_mv as f32) / 1200.0,
+            volt_mv.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+            volt_mv.map(|v| (v as f32) / 1200.0).unwrap_or(0.0),
             t.accent,
             t.text_primary,
             t
         ),
-        kpi_card(
-            "Temp · Power",
-            format!("{power_w:.0} W · {fan_pct}%"),
-            format!("{temp_c:.0} C"),
-            temp_c / 100.0,
-            t.success_dot,
-            t.success_text,
-            t
-        ),
+        kpi_4,
     ]
     .spacing(14)
     .width(Length::Fill);
@@ -420,15 +457,36 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let _ = SettingsTab::AutoProfiles;
 
-    column![
-        header,
-        kpis,
-        row![profiles_card, tuning_card]
-            .spacing(18)
-            .height(Length::Fixed(430.0))
-            .width(Length::Fill),
-    ]
-    .spacing(18)
-    .width(Length::Fill)
-    .into()
+    let mut root = column![header].spacing(18).width(Length::Fill);
+    if ro {
+        root = root.push(
+            container(
+                text(format!(
+                    "Read-only display adapter ({}) — live CPU & RAM telemetry active. Clock, voltage, and fan tuning requires NVIDIA NVAPI, AMD ADLX, or Intel IGCL.",
+                    app.gpu_name()
+                ))
+                .size(12)
+                .color(t.warn_text),
+            )
+            .padding(Padding::from([10, 14]))
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(Background::Color(t.bg_card)),
+                border: Border {
+                    color: t.warn_text,
+                    width: 1.0,
+                    radius: Radius::from(8.0),
+                },
+                ..Default::default()
+            }),
+        );
+    }
+    root.push(kpis)
+        .push(
+            row![profiles_card, tuning_card]
+                .spacing(18)
+                .height(Length::Fixed(430.0))
+                .width(Length::Fill),
+        )
+        .into()
 }

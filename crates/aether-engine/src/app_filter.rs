@@ -327,6 +327,7 @@ pub fn discover_installed_games() -> Vec<ProgramRule> {
         }
         rules.push(ProgramRule {
             exe_name,
+            exe_path: None,
             display_name: game.title,
             category: "Game".into(),
             overlay_state: OverlayState::Active,
@@ -336,6 +337,167 @@ pub fn discover_installed_games() -> Vec<ProgramRule> {
         });
     }
     rules
+}
+
+/// Discovered application paired with optional extracted RGBA icon `(width, height, bytes)`.
+#[derive(Debug, Clone)]
+pub struct DiscoveredAppWithIcon {
+    pub rule: ProgramRule,
+    pub icon_rgba: Option<(u32, u32, Vec<u8>)>,
+}
+
+/// Non-game Windows/system executables suppressed by default during live discovery.
+const SYSTEM_APP_NAMES: &[&str] = &[
+    "powershell.exe",
+    "pwsh.exe",
+    "cmd.exe",
+    "conhost.exe",
+    "windowsterminal.exe",
+    "notepad.exe",
+    "taskmgr.exe",
+    "applicationframehost.exe",
+    "searchhost.exe",
+    "searchapp.exe",
+    "startmenuexperiencehost.exe",
+    "shellexperiencehost.exe",
+    "systemsettings.exe",
+    "textinputhost.exe",
+    "lockapp.exe",
+    "dwm.exe",
+    "svchost.exe",
+    "explorer.exe",
+    "aether-desktop.exe",
+    "wscript.exe",
+    "cscript.exe",
+    "mmc.exe",
+    "regedit.exe",
+];
+
+fn is_system_non_game(exe_name: &str, exe_path: Option<&str>) -> bool {
+    let lower = exe_name.to_ascii_lowercase();
+    SmartAppFilter::is_builtin_denied(&lower, exe_path)
+        || SYSTEM_APP_NAMES.iter().any(|&n| n == lower)
+}
+
+/// Extract an executable's native icon as `(width, height, rgba_bytes)` when supported.
+pub fn extract_app_icon(exe_path: &str) -> Option<(u32, u32, Vec<u8>)> {
+    #[cfg(windows)]
+    {
+        aether_overlay_win::extract_exe_icon_rgba(exe_path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe_path;
+        None
+    }
+}
+
+/// Discover real running desktop apps (with native `.exe` icons) and installed Steam/Epic/Lutris games.
+pub fn discover_system_apps() -> Vec<DiscoveredAppWithIcon> {
+    let mut out: Vec<DiscoveredAppWithIcon> = Vec::new();
+
+    #[cfg(windows)]
+    {
+        for app in aether_overlay_win::discover_windows_apps() {
+            if out
+                .iter()
+                .any(|existing| existing.rule.exe_name.eq_ignore_ascii_case(&app.exe_name))
+            {
+                continue;
+            }
+            let non_game = is_system_non_game(&app.exe_name, Some(&app.exe_path));
+            out.push(DiscoveredAppWithIcon {
+                rule: ProgramRule {
+                    exe_name: app.exe_name,
+                    exe_path: Some(app.exe_path),
+                    display_name: app.display_name,
+                    category: if non_game {
+                        "GPU App".into()
+                    } else {
+                        "App".into()
+                    },
+                    overlay_state: OverlayState::Excluded,
+                    profile_slot: None,
+                    fps_limit: None,
+                    user_override: false,
+                },
+                icon_rgba: app.icon_rgba,
+            });
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(entries) = fs::read_dir("/proc") {
+            for entry in entries.flatten() {
+                if !entry
+                    .file_name()
+                    .to_string_lossy()
+                    .bytes()
+                    .all(|b| b.is_ascii_digit())
+                {
+                    continue;
+                }
+                let Ok(exe_path) = fs::read_link(entry.path().join("exe")) else {
+                    continue;
+                };
+                let path_str = exe_path.to_string_lossy().into_owned();
+                if path_str.starts_with("/usr/lib")
+                    || path_str.starts_with("/usr/libexec")
+                    || path_str.starts_with("/lib/")
+                {
+                    continue;
+                }
+                let Some(exe_name) = exe_path.file_name().and_then(|n| n.to_str()) else {
+                    continue;
+                };
+                let exe_lower = exe_name.to_ascii_lowercase();
+                if exe_lower == "aether-desktop"
+                    || out
+                        .iter()
+                        .any(|r| r.rule.exe_name.eq_ignore_ascii_case(&exe_lower))
+                {
+                    continue;
+                }
+                let non_game = is_system_non_game(&exe_lower, Some(&path_str));
+                out.push(DiscoveredAppWithIcon {
+                    rule: ProgramRule {
+                        exe_name: exe_lower,
+                        exe_path: Some(path_str),
+                        display_name: exe_name.to_string(),
+                        category: if non_game {
+                            "GPU App".into()
+                        } else {
+                            "App".into()
+                        },
+                        overlay_state: OverlayState::Excluded,
+                        profile_slot: None,
+                        fps_limit: None,
+                        user_override: false,
+                    },
+                    icon_rgba: None,
+                });
+                if out.len() >= 24 {
+                    break;
+                }
+            }
+        }
+    }
+
+    for game in discover_installed_games() {
+        if out
+            .iter()
+            .any(|existing| existing.rule.exe_name.eq_ignore_ascii_case(&game.exe_name))
+        {
+            continue;
+        }
+        out.push(DiscoveredAppWithIcon {
+            rule: game,
+            icon_rgba: None,
+        });
+    }
+
+    out
 }
 
 /// Stateful 2D/3D foreground auto-profile switcher built on `SmartAppFilter`.
