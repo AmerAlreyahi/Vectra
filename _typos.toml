@@ -2,7 +2,7 @@
 
 [files]
 extend-exclude = [
-  "*.png", "*.jpg", "*.svg", "*.ttf", "*.otf", "*.woff2", "*.ico", "*.lock",
+  "*.png", "*.jpg", "*.svg", "*.ttf", "*.otf", "*.woff2", "*.ico", "*.rgba", "*.lock",
   "LICENSES/",
   "LICENSE-MIT",
   "LICENSE-APACHE",
@@ -82,3 +82,4 @@ rtss = "rtss"
 DXVK = "DXVK"
 dxvk = "dxvk"
 AmerAlreyahi = "AmerAlreyahi"
+FO = "FO"
