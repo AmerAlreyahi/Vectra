@@ -218,7 +218,7 @@ mod imp {
 
                     // SAFETY: Load embedded app icon resource #1 when present, else standard application icon.
                     let icon = unsafe {
-                        let app_ico = LoadIconW(hinst, 1usize as *const u16);
+                        let app_ico = LoadIconW(hinst, std::ptr::without_provenance::<u16>(1));
                         if app_ico.is_null() {
                             LoadIconW(std::ptr::null_mut(), IDI_APPLICATION)
                         } else {

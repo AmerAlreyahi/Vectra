@@ -62,7 +62,12 @@ jobs:
         shell: pwsh
         run: |
           dotnet tool install --global wix --version 5.0.2
-          wix build packaging\windows\aether.wxs -arch x64 -o "dist\Aether-$env:VERSION-x64.msi"
+          Push-Location packaging\windows
+          try {
+            wix build aether.wxs -arch x64 -o "..\..\dist\Aether-$env:VERSION-x64.msi"
+          } finally {
+            Pop-Location
+          }
       - name: Compute SHA-256
         shell: pwsh
         run: |
