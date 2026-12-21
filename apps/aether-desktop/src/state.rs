@@ -115,7 +115,11 @@ impl AetherApp {
             )
         };
         let store = ProfileStore::new(cfg_path);
-        let mut config = store.load().unwrap_or_default();
+        let mut config = if mock_mode {
+            AetherConfig::default()
+        } else {
+            store.load().unwrap_or_default()
+        };
         let mut app_icons: HashMap<String, image::Handle> = HashMap::new();
         if !mock_mode {
             for existing in &config.programs {

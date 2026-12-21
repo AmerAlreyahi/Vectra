@@ -71,7 +71,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         kpi_card(
             "System CPU · RAM",
             if ram_total > 0.0 {
-                format!("{ram_used:.1} / {ram_total:.1} GB")
+                format!("{ram_used:.1}/{ram_total:.0} GB")
             } else {
                 "—".into()
             },
@@ -141,7 +141,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .width(Length::Fill),
             )
             .width(Length::Fill)
-            .padding(Padding::from([9, 12]))
+            .padding(Padding::from([7, 12]))
             .on_press(Message::SelectProfile(p.slot))
             .style(move |_, status| button::Style {
                 background: Some(Background::Color(if active {
@@ -180,8 +180,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill),
-            column(profile_rows).spacing(6).width(Length::Fill),
-            container(text("")).height(Length::Fill),
+            column(profile_rows).spacing(5).width(Length::Fill),
+            divider(t),
             row![
                 column![
                     text("2D / 3D Auto-switch").size(12).color(t.text_primary),
@@ -203,13 +203,11 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .align_y(Alignment::Center)
             .width(Length::Fill),
         ]
-        .spacing(12)
-        .width(Length::Fill)
-        .height(Length::Fill),
+        .spacing(10)
+        .width(Length::Fill),
         t,
     )
-    .width(Length::FillPortion(4))
-    .height(Length::Fill);
+    .width(Length::FillPortion(4));
 
     let active_p = app.config.active_profile().ok();
     let core_off = active_p.map(|p| p.core_clock_offset_mhz).unwrap_or(0);
@@ -497,13 +495,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .align_y(Alignment::Center)
             .width(Length::Fill),
         ]
-        .spacing(10)
+        .spacing(8)
         .width(Length::Fill),
         t,
     )
     .width(Length::FillPortion(8));
 
-    let mut root = column![header].spacing(14).width(Length::Fill);
+    let mut root = column![header].spacing(10).width(Length::Fill);
     if ro {
         root = root.push(
             container(

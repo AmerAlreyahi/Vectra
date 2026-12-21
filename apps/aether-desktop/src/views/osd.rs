@@ -207,8 +207,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let viewport = container(osd_box)
         .width(Length::Fill)
-        .height(Length::Fixed(148.0))
-        .padding(16)
+        .height(Length::Fixed(124.0))
+        .padding(12)
         .align_x(align_x)
         .align_y(align_y)
         .style(move |_| container::Style {
@@ -519,7 +519,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             ]
             .spacing(5),
             scrollable(column(tree_rows).spacing(4).width(Length::Fill))
-                .height(Length::Fixed(260.0)),
+                .height(Length::Fixed(225.0)),
         ]
         .spacing(10)
         .width(Length::Fill),
@@ -874,7 +874,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let _ = RADIUS_PILL;
     let inspector_card = card(
         column![insp_tabs, insp_body]
-            .spacing(14)
+            .spacing(10)
             .width(Length::Fill),
         t,
     )
@@ -884,10 +884,10 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         header,
         preview_card,
         row![sensor_card, inspector_card]
-            .spacing(18)
+            .spacing(14)
             .width(Length::Fill),
     ]
-    .spacing(16)
+    .spacing(10)
     .width(Length::Fill)
     .into()
 }
