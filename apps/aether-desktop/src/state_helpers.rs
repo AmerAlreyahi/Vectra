@@ -36,6 +36,35 @@ pub(crate) fn os_display_label() -> &'static str {
     }
 }
 
+/// Apply anti-aliased rounded-rectangle corner alpha masking to an RGBA image buffer.
+pub(crate) fn round_rgba_corners(w: u32, h: u32, rgba: &mut [u8], radius_px: f32) {
+    if w == 0 || h == 0 || radius_px <= 0.0 || rgba.len() < (w as usize) * (h as usize) * 4 {
+        return;
+    }
+    let wf = w as f32;
+    let hf = h as f32;
+    let r = radius_px.min(wf * 0.5).min(hf * 0.5);
+    let half_w = wf * 0.5;
+    let half_h = hf * 0.5;
+    for y in 0..h {
+        let py = (y as f32 + 0.5 - half_h).abs();
+        let dy = (py - (half_h - r)).max(0.0);
+        for x in 0..w {
+            let px = (x as f32 + 0.5 - half_w).abs();
+            let dx = (px - (half_w - r)).max(0.0);
+            if dx == 0.0 && dy == 0.0 {
+                continue;
+            }
+            let dist = (dx * dx + dy * dy).sqrt() - r;
+            let cov = (0.5 - dist).clamp(0.0, 1.0);
+            if cov < 1.0 {
+                let idx = ((y * w + x) * 4 + 3) as usize;
+                rgba[idx] = ((rgba[idx] as f32) * cov).round() as u8;
+            }
+        }
+    }
+}
+
 pub(crate) fn gpu_source_label_for(gpu_name: &str) -> &'static str {
     let name = gpu_name.to_ascii_lowercase();
     if name.contains("nvidia")
@@ -258,4 +287,20 @@ pub(crate) fn build_github_issue_url(
         percent_encode(&title),
         percent_encode(&body)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_rgba_corners_masks_corners_and_keeps_center() {
+        let w = 32u32;
+        let h = 32u32;
+        let mut rgba = vec![255u8; (w * h * 4) as usize];
+        round_rgba_corners(w, h, &mut rgba, 7.0);
+        assert_eq!(rgba[3], 0, "top-left corner must be transparent");
+        let center_a = rgba[((16 * w + 16) * 4 + 3) as usize];
+        assert_eq!(center_a, 255, "center pixel must remain opaque");
+    }
 }

@@ -27,7 +27,7 @@ impl MatteThemeKind {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Obsidian => "Obsidian Dark",
-            Self::CaLight => "CA Light",
+            Self::CaLight => "Studio Light",
             Self::Graphite => "Graphite Neutral",
             Self::Nordic => "Nordic Slate",
             Self::Emerald => "Midnight Emerald",
@@ -170,7 +170,7 @@ impl MatteThemeKind {
                 border_input: rgba(0xEC, 0xEF, 0xF4, 0.12),
                 text_primary: rgb(0xEC, 0xEF, 0xF4),
                 text_secondary: rgb(0xAA, 0xB4, 0xC5),
-                text_muted: rgb(0x9C, 0xA8, 0xBC),
+                text_muted: rgb(0xA8, 0xB4, 0xC8),
                 accent: rgb(0x88, 0xC0, 0xD0),
                 accent_solid: rgb(0x88, 0xC0, 0xD0),
                 accent_hover: rgb(0x9E, 0xCE, 0xDC),
@@ -402,9 +402,15 @@ mod tests {
                 "{:?} danger_text on danger_bg failed AA",
                 kind
             );
+            let pill_on_card = blend(t.pill_bg, t.bg_card);
+            assert!(
+                contrast(t.text_muted, pill_on_card) >= 4.5,
+                "{:?} text_muted on pill_bg@card failed AA",
+                kind
+            );
         }
         let light = MatteThemeKind::CaLight.tokens();
         assert!(contrast(light.text_muted, light.bg_frame) >= 4.5);
-        assert!(contrast(light.text_muted, light.pill_bg) >= 4.5);
+        assert!(contrast(light.text_muted, blend(light.pill_bg, light.bg_card)) >= 4.5);
     }
 }

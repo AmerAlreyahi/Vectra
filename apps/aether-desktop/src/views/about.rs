@@ -16,6 +16,7 @@ const PROFILE_URL: &str = "https://github.com/AmerAlreyahi";
 struct AboutEmblem {
     accent: Color,
     accent_solid: Color,
+    accent_fg: Color,
 }
 
 impl<M> canvas::Program<M> for AboutEmblem {
@@ -60,7 +61,7 @@ impl<M> canvas::Program<M> for AboutEmblem {
         let s = mark_size / 24.0;
         let pt = |x: f32, y: f32| Point::new(ox + x * s, oy + y * s);
         let stroke = canvas::Stroke::default()
-            .with_color(Color::WHITE)
+            .with_color(self.accent_fg)
             .with_width(2.2 * s)
             .with_line_cap(canvas::LineCap::Round)
             .with_line_join(canvas::LineJoin::Round);
@@ -142,16 +143,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let emblem = canvas(AboutEmblem {
         accent: t.accent,
         accent_solid: t.accent_solid,
+        accent_fg: t.accent_fg,
     })
     .width(Length::Fixed(160.0))
     .height(Length::Fixed(140.0));
 
-    let os_label = match std::env::consts::OS {
-        "windows" => "Windows",
-        "linux" => "Linux",
-        "macos" => "macOS",
-        other => other,
-    };
+    let os_label = crate::state_helpers::os_display_label();
     let pills = row![
         info_pill(format!("v{}", env!("CARGO_PKG_VERSION")), t),
         info_pill("MIT OR Apache-2.0".into(), t),
@@ -256,8 +253,9 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             links,
             creator,
             text(app.diagnostics_line())
-                .size(11)
+                .size(10.5)
                 .font(MONO_FONT)
+                .wrapping(iced::widget::text::Wrapping::None)
                 .color(t.text_muted),
         ]
         .spacing(14)

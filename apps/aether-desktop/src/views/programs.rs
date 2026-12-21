@@ -36,7 +36,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         ]
         .spacing(4)
         .width(Length::Fill),
-        btn_secondary("Refresh apps", Message::RefreshPrograms, t),
+        btn_secondary("Scan GPU apps", Message::RefreshPrograms, t),
         btn_secondary("Auto-exclude non-games", Message::AutoExcludeNonGames, t),
     ]
     .spacing(8)
@@ -155,7 +155,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 container(text(badge_char).size(14).color(if is_excl {
                     t.text_primary
                 } else {
-                    Color::WHITE
+                    t.accent_fg
                 }))
                 .width(Length::Fixed(36.0))
                 .height(Length::Fixed(36.0))
@@ -245,7 +245,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 text("No matching programs found")
                     .size(14)
                     .color(t.text_primary),
-                text("Click \"Refresh apps\" to scan running desktop apps and installed games, or add an executable above.")
+                text("Click \"Scan GPU apps\" to detect hardware-accelerated apps, or add an executable above.")
                     .size(12)
                     .color(t.text_muted),
             ]

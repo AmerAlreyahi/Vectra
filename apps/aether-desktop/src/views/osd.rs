@@ -752,9 +752,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     subtle_card(
                         column![
                             row![
-                                icon(Icon::Grip, 14.0).color(t.text_muted),
+                                icon(Icon::Grip, 13.0).color(t.text_muted),
                                 label_pill,
-                                text(format!("{count} active")).size(11).color(t.text_muted),
+                                text(format!("{count}"))
+                                    .size(11)
+                                    .font(MONO_FONT)
+                                    .color(t.text_muted),
                                 container(text("")).width(Length::Fill),
                                 text("Div").size(10.5).color(t.text_muted),
                                 rounded_switch(
@@ -762,8 +765,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                     Message::ToggleOsdGroupDivider(i),
                                     t,
                                 ),
-                                button(icon(Icon::ChevronUp, 12.0).color(t.text_secondary))
-                                    .padding(Padding::from([3, 6]))
+                                button(icon(Icon::ChevronUp, 11.0).color(t.text_secondary))
+                                    .padding(Padding::from([3, 5]))
                                     .on_press(Message::MoveOsdGroupDelta(i, -1))
                                     .style(move |_, status| button::Style {
                                         background: Some(Background::Color(
@@ -780,8 +783,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                         },
                                         ..Default::default()
                                     }),
-                                button(icon(Icon::ChevronDown, 12.0).color(t.text_secondary))
-                                    .padding(Padding::from([3, 6]))
+                                button(icon(Icon::ChevronDown, 11.0).color(t.text_secondary))
+                                    .padding(Padding::from([3, 5]))
                                     .on_press(Message::MoveOsdGroupDelta(i, 1))
                                     .style(move |_, status| button::Style {
                                         background: Some(Background::Color(
@@ -799,7 +802,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                         ..Default::default()
                                     }),
                             ]
-                            .spacing(7)
+                            .spacing(4)
                             .align_y(Alignment::Center)
                             .width(Length::Fill),
                             iced::widget::Row::with_children(chips).spacing(6).wrap(),

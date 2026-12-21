@@ -21,7 +21,7 @@ pub(crate) use crate::messages::{
 pub(crate) use crate::sensors::{EXTRA_SENSORS, SensorEntry, default_sensors, make_sensor};
 pub(crate) use crate::state_helpers::{
     apply_curve_drag, apply_curve_nudge, apply_osd_groups_to_sensors, build_github_issue_url,
-    gpu_source_label_for, id_to_theme, open_external_url, os_display_label,
+    gpu_source_label_for, id_to_theme, open_external_url, os_display_label, round_rgba_corners,
     sync_sensors_to_osd_groups, theme_to_id, write_issue_report,
 };
 
@@ -109,27 +109,13 @@ impl AetherApp {
         if !mock_mode {
             for existing in &config.programs {
                 if let Some(ref path) = existing.exe_path
-                    && let Some((w, h, rgba)) = extract_app_icon(path)
+                    && let Some((w, h, mut rgba)) = extract_app_icon(path)
                 {
+                    round_rgba_corners(w, h, &mut rgba, (w.min(h) as f32) * 0.22);
                     app_icons.insert(
                         existing.exe_name.to_ascii_lowercase(),
                         image::Handle::from_rgba(w, h, rgba),
                     );
-                }
-            }
-            for item in discover_system_apps() {
-                let key = item.rule.exe_name.to_ascii_lowercase();
-                if let Some((w, h, rgba)) = item.icon_rgba {
-                    app_icons
-                        .entry(key)
-                        .or_insert_with(|| image::Handle::from_rgba(w, h, rgba));
-                }
-                if !config
-                    .programs
-                    .iter()
-                    .any(|p| p.exe_name.eq_ignore_ascii_case(&item.rule.exe_name))
-                {
-                    config.programs.push(item.rule);
                 }
             }
         }
@@ -530,7 +516,12 @@ impl AetherApp {
                     let _ = engine.send(EngineCmd::AckWatchdog);
                 }
             }
-            Message::SetCurveTab(tab) => self.curve_tab = tab,
+            Message::SetCurveTab(tab) => {
+                self.curve_tab = tab;
+                if tab == CurveTab::Fan && self.curve_draw_mode == CurveDrawMode::Assist {
+                    self.curve_draw_mode = CurveDrawMode::Nodes;
+                }
+            }
             Message::SetCurveDrawMode(mode) => self.curve_draw_mode = mode,
             Message::ShiftVfCurve(delta) => {
                 if !self.config.profiles_locked {
@@ -692,6 +683,7 @@ impl AetherApp {
                 if let Some(s) = self.sensors.iter_mut().find(|s| s.id == id) {
                     s.in_tray = !s.in_tray;
                 }
+                self.save_config_best_effort();
             }
             Message::SetSensorDisplayMode(mode) => {
                 if let Some(s) = self
@@ -701,6 +693,7 @@ impl AetherApp {
                 {
                     s.display_mode = mode;
                 }
+                self.save_config_best_effort();
             }
             Message::ReorderOsdGroup(from, to) => {
                 move_item(&mut self.config.osd.groups, from, to);
@@ -766,6 +759,7 @@ impl AetherApp {
                     };
                     rule.user_override = true;
                     self.sync_programs();
+                    self.save_config_best_effort();
                 }
             }
             Message::AutoExcludeNonGames => {
@@ -775,6 +769,7 @@ impl AetherApp {
                     }
                 }
                 self.sync_programs();
+                self.save_config_best_effort();
                 self.status_toast = Some("Excluded all non-game GPU apps".into());
             }
             Message::RefreshPrograms => {
@@ -782,7 +777,8 @@ impl AetherApp {
                 let count = discovered.len();
                 for item in discovered {
                     let key = item.rule.exe_name.to_ascii_lowercase();
-                    if let Some((w, h, rgba)) = item.icon_rgba {
+                    if let Some((w, h, mut rgba)) = item.icon_rgba {
+                        round_rgba_corners(w, h, &mut rgba, (w.min(h) as f32) * 0.22);
                         self.app_icons
                             .insert(key, image::Handle::from_rgba(w, h, rgba));
                     }
@@ -796,7 +792,8 @@ impl AetherApp {
                     }
                 }
                 self.sync_programs();
-                self.status_toast = Some(format!("Detected {count} apps on this machine"));
+                self.save_config_best_effort();
+                self.status_toast = Some(format!("Detected {count} GPU-accelerated apps"));
             }
             Message::AddCustomProgram => {
                 let raw_exe = self.new_program_exe.trim();
@@ -835,6 +832,7 @@ impl AetherApp {
                 self.new_program_exe.clear();
                 self.new_program_name.clear();
                 self.sync_programs();
+                self.save_config_best_effort();
                 self.status_toast = Some(format!("Added {exe_name} to allowlist"));
             }
             Message::SetSettingsTab(tab) => {
@@ -918,6 +916,7 @@ impl AetherApp {
             Message::ToggleAutoUpdate => {
                 self.config.settings.auto_update_enabled =
                     !self.config.settings.auto_update_enabled;
+                self.save_config_best_effort();
             }
             #[cfg(not(feature = "ms_store"))]
             Message::CheckUpdates => {

@@ -268,8 +268,9 @@ pub fn resizable_frame<'a, M: Clone + 'a>(
             .into()
     };
 
-    // Keep top-right corner clear of caption buttons by stopping top strip slightly short or letting
-    // 5px corners handle NW/NE; caption buttons are 34px tall centered in 46px header so >=6px gap sits above them.
+    // Leave top-right 140x46 caption-button zone clear so Close/Max/Min never lose clicks.
+    const CAPTION_ZONE_W: f32 = 140.0;
+    const TOPBAR_H: f32 = 46.0;
     let top = row![
         strip(
             Length::Fixed(E * 2.0),
@@ -283,12 +284,9 @@ pub fn resizable_frame<'a, M: Clone + 'a>(
             Direction::North,
             mouse::Interaction::ResizingVertically
         ),
-        strip(
-            Length::Fixed(E * 2.0),
-            Length::Fixed(E),
-            Direction::NorthEast,
-            mouse::Interaction::ResizingDiagonallyUp
-        ),
+        container(text(""))
+            .width(Length::Fixed(CAPTION_ZONE_W))
+            .height(Length::Fixed(E)),
     ]
     .width(Length::Fill);
 
@@ -300,12 +298,18 @@ pub fn resizable_frame<'a, M: Clone + 'a>(
             mouse::Interaction::ResizingHorizontally
         ),
         container(text("")).width(Length::Fill).height(Length::Fill),
-        strip(
-            Length::Fixed(E),
-            Length::Fill,
-            Direction::East,
-            mouse::Interaction::ResizingHorizontally
-        ),
+        column![
+            container(text(""))
+                .width(Length::Fixed(E))
+                .height(Length::Fixed(TOPBAR_H - E)),
+            strip(
+                Length::Fixed(E),
+                Length::Fill,
+                Direction::East,
+                mouse::Interaction::ResizingHorizontally
+            ),
+        ]
+        .height(Length::Fill),
     ]
     .width(Length::Fill)
     .height(Length::Fill);

@@ -20,7 +20,9 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::state::{AetherApp, Message, ViewId};
 
-struct BrandMark;
+struct BrandMark {
+    fg: Color,
+}
 
 impl<M> canvas::Program<M> for BrandMark {
     type State = ();
@@ -37,7 +39,7 @@ impl<M> canvas::Program<M> for BrandMark {
         let scale = bounds.width.min(bounds.height) / 24.0;
         let pt = |x: f32, y: f32| iced::Point::new(x * scale, y * scale);
         let stroke = canvas::Stroke::default()
-            .with_color(Color::WHITE)
+            .with_color(self.fg)
             .with_width((2.2 * scale).max(1.2))
             .with_line_cap(canvas::LineCap::Round)
             .with_line_join(canvas::LineJoin::Round);
@@ -71,7 +73,7 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     let t: PaletteTokens = app.theme.tokens();
 
     let brand_icon = container(
-        canvas(BrandMark)
+        canvas(BrandMark { fg: t.accent_fg })
             .width(Length::Fixed(15.0))
             .height(Length::Fixed(15.0)),
     )

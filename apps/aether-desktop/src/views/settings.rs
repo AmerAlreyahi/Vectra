@@ -128,15 +128,8 @@ fn subnav_btn<'a>(
                 Color::TRANSPARENT
             })),
             border: Border {
-                color: if active {
-                    Color {
-                        a: 0.35,
-                        ..t.accent
-                    }
-                } else {
-                    Color::TRANSPARENT
-                },
-                width: 1.0,
+                color: Color::TRANSPARENT,
+                width: 0.0,
                 radius: Radius::from(RADIUS_CONTROL),
             },
             text_color: t.text_primary,
@@ -295,7 +288,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         t,
     ));
 
-    let watchdog_ok = !app.snapshot.watchdog_tripped;
+    let watchdog_ok = !app.is_read_only_gpu() && !app.snapshot.watchdog_tripped;
     let subnav = card(
         column![
             subnav_kicker("System", true, t),
@@ -313,7 +306,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 Icon::Zap,
                 app.settings_tab == SettingsTab::AutoProfiles,
                 SettingsTab::AutoProfiles,
-                app.config.settings.auto_switch_2d_3d,
+                false,
                 None,
                 t,
             ),

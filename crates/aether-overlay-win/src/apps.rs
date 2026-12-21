@@ -38,10 +38,14 @@ pub fn discover_windows_apps() -> Vec<DiscoveredWinApp> {
 mod win_apps {
     use std::ffi::c_void;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, LPARAM};
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE, LPARAM};
     use windows_sys::Win32::Graphics::Gdi::{
         BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
         DeleteObject, GetDIBits,
+    };
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, MODULEENTRY32W, Module32FirstW, Module32NextW, TH32CS_SNAPMODULE,
+        TH32CS_SNAPMODULE32,
     };
     use windows_sys::Win32::System::Threading::{
         OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
@@ -169,6 +173,54 @@ mod win_apps {
             (ok != 0 && len > 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
         }
 
+        fn process_uses_gpu_api(pid: u32) -> bool {
+            // SAFETY: `CreateToolhelp32Snapshot` returns a snapshot handle or `INVALID_HANDLE_VALUE`.
+            let snap =
+                unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid) };
+            if snap == INVALID_HANDLE_VALUE || snap.is_null() {
+                return false;
+            }
+            // SAFETY: `MODULEENTRY32W` is a plain C struct safe to zero-initialize.
+            let mut me: MODULEENTRY32W = unsafe { std::mem::zeroed() };
+            me.dwSize = std::mem::size_of::<MODULEENTRY32W>() as u32;
+            let mut uses_gpu = false;
+            // SAFETY: `snap` is valid and `me.dwSize` is initialized before calling `Module32FirstW`.
+            if unsafe { Module32FirstW(snap, &mut me) } != 0 {
+                loop {
+                    let end = me
+                        .szModule
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(me.szModule.len());
+                    let name = String::from_utf16_lossy(&me.szModule[..end]).to_ascii_lowercase();
+                    if matches!(
+                        name.as_str(),
+                        "d3d9.dll"
+                            | "d3d10.dll"
+                            | "d3d11.dll"
+                            | "d3d12.dll"
+                            | "dxgi.dll"
+                            | "vulkan-1.dll"
+                            | "opengl32.dll"
+                            | "d2d1.dll"
+                            | "dcomp.dll"
+                    ) {
+                        uses_gpu = true;
+                        break;
+                    }
+                    // SAFETY: `snap` is valid and `me` retains initialized `dwSize`.
+                    if unsafe { Module32NextW(snap, &mut me) } == 0 {
+                        break;
+                    }
+                }
+            }
+            // SAFETY: `snap` is owned by this function and closed once.
+            unsafe {
+                CloseHandle(snap);
+            }
+            uses_gpu
+        }
+
         unsafe extern "system" fn enum_cb(hwnd: *mut c_void, lparam: LPARAM) -> i32 {
             // SAFETY: `hwnd` is supplied by `EnumWindows` and valid for this callback.
             if unsafe { IsWindowVisible(hwnd) } == 0 {
@@ -200,6 +252,7 @@ mod win_apps {
             };
             if exe_name.eq_ignore_ascii_case("aether-desktop.exe")
                 || exe_name.eq_ignore_ascii_case("aether-cli.exe")
+                || !process_uses_gpu_api(pid)
             {
                 return 1;
             }

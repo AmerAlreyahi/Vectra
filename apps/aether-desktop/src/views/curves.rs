@@ -68,6 +68,14 @@ pub(crate) fn hit_test_node(
         .map(|(i, _)| i)
 }
 
+/// Pure hit-test checking whether a cursor position lies inside the interactive plot rectangle.
+pub(crate) fn is_inside_plot(local: Point, bounds: Rectangle) -> bool {
+    local.x >= PAD_L
+        && local.x <= bounds.width - PAD_R
+        && local.y >= PAD_T
+        && local.y <= bounds.height - PAD_B
+}
+
 /// Pure coordinate mapper converting a canvas Y coordinate into normalized `0..=1` curve height.
 pub(crate) fn cursor_y_to_normalized(cursor_y: f32, bounds: Rectangle) -> f32 {
     let plot_h = (bounds.height - PAD_T - PAD_B).max(10.0);
@@ -78,7 +86,7 @@ struct CurveCanvasProgram {
     tab: CurveTab,
     draw_mode: CurveDrawMode,
     points: Vec<(f32, f32)>,
-    read_only: bool,
+    locked: bool,
     tokens: PaletteTokens,
 }
 
@@ -96,7 +104,7 @@ impl canvas::Program<Message> for CurveCanvasProgram {
             state.modifiers = *m;
             return None;
         }
-        if self.read_only {
+        if self.locked {
             state.dragging_idx = None;
             return None;
         }
@@ -171,18 +179,22 @@ impl canvas::Program<Message> for CurveCanvasProgram {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        if self.read_only {
-            return mouse::Interaction::default();
-        }
         if state.dragging_idx.is_some() {
             return mouse::Interaction::Grabbing;
         }
-        if let Some(local) = cursor.position_in(bounds)
-            && hit_test_node(local, bounds, &self.points, 22.0).is_some()
-        {
+        let Some(local) = cursor.position_in(bounds) else {
+            return mouse::Interaction::default();
+        };
+        if self.locked {
+            return mouse::Interaction::default();
+        }
+        if hit_test_node(local, bounds, &self.points, 22.0).is_some() {
             return mouse::Interaction::Grab;
         }
-        mouse::Interaction::Crosshair
+        if is_inside_plot(local, bounds) {
+            return mouse::Interaction::Crosshair;
+        }
+        mouse::Interaction::default()
     }
 
     fn draw(
@@ -324,12 +336,9 @@ impl canvas::Program<Message> for CurveCanvasProgram {
             }
         }
 
-        // Hover / drag crosshair + live coordinate readout
+        // Hover / drag crosshair + live coordinate readout (only when cursor is inside the plot)
         if let Some(local) = cursor.position_in(bounds)
-            && local.x >= PAD_L
-            && local.x <= PAD_L + plot_w
-            && local.y >= PAD_T
-            && local.y <= PAD_T + plot_h
+            && is_inside_plot(local, bounds)
         {
             let cross = Stroke::default()
                 .with_color(Color {
@@ -497,11 +506,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     };
 
     let ro = app.is_read_only_gpu();
+    let locked = app.config.profiles_locked;
     let canvas = Canvas::new(CurveCanvasProgram {
         tab: app.curve_tab,
         draw_mode: app.curve_draw_mode,
         points,
-        read_only: ro,
+        locked,
         tokens: t,
     })
     .width(Length::Fill)
@@ -593,5 +603,15 @@ mod tests {
         assert_eq!(cursor_y_to_normalized(999.0, bounds), 0.0);
         assert_eq!(nearest_x_node(mid.x, bounds, &pts), Some(1));
         assert_eq!(nearest_x_node(bounds.width, bounds, &pts), Some(2));
+        assert!(is_inside_plot(mid, bounds));
+        assert!(!is_inside_plot(Point::new(10.0, 10.0), bounds));
+        assert!(!is_inside_plot(
+            Point::new(mid.x, bounds.height - 5.0),
+            bounds
+        ));
+        assert!(!is_inside_plot(
+            Point::new(bounds.width - 2.0, mid.y),
+            bounds
+        ));
     }
 }

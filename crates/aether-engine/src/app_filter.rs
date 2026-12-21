@@ -405,7 +405,6 @@ pub fn discover_system_apps() -> Vec<DiscoveredAppWithIcon> {
             {
                 continue;
             }
-            let non_game = is_system_non_game(&app.exe_name, Some(&app.exe_path));
             let lower = app.exe_name.to_ascii_lowercase();
             let is_os_shell = matches!(
                 lower.as_str(),
@@ -415,15 +414,24 @@ pub fn discover_system_apps() -> Vec<DiscoveredAppWithIcon> {
                     | "textinputhost.exe"
                     | "shellexperiencehost.exe"
                     | "searchhost.exe"
+                    | "startmenuexperiencehost.exe"
+                    | "dwm.exe"
+                    | "lockapp.exe"
+                    | "taskhostw.exe"
+                    | "runtimebroker.exe"
+                    | "conhost.exe"
+                    | "aether-desktop.exe"
             );
+            if is_os_shell {
+                continue;
+            }
+            let non_game = is_system_non_game(&app.exe_name, Some(&app.exe_path));
             out.push(DiscoveredAppWithIcon {
                 rule: ProgramRule {
                     exe_name: app.exe_name,
                     exe_path: Some(app.exe_path),
                     display_name: app.display_name,
-                    category: if is_os_shell {
-                        "System".into()
-                    } else if non_game {
+                    category: if non_game {
                         "GPU App".into()
                     } else {
                         "App".into()
