@@ -22,6 +22,9 @@ aether-engine.workspace = true
 aether-ui-kit.workspace = true
 iced.workspace = true
 
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [package.metadata.deb]
 maintainer = "AmerAlreyahi <ameralreahy@gmail.com>"
 copyright = "2026, AmerAlreyahi"
@@ -36,6 +39,8 @@ assets = [
   ["../../packaging/linux/io.github.ameralreyahi.aether.metainfo.xml", "usr/share/metainfo/", "644"],
   ["../../packaging/linux/aether-daemon.service", "usr/lib/systemd/user/", "644"],
   ["../../packaging/linux/aether_vk_layer.json", "usr/share/vulkan/implicit_layer.d/", "644"],
+  ["../../assets/icons/aether.png", "usr/share/icons/hicolor/256x256/apps/aether.png", "644"],
+  ["../../assets/icons/aether.svg", "usr/share/icons/hicolor/scalable/apps/aether.svg", "644"],
 ]
 
 [package.metadata.generate-rpm]
@@ -46,6 +51,8 @@ assets = [
   { source = "../../packaging/linux/io.github.ameralreyahi.aether.metainfo.xml", dest = "/usr/share/metainfo/io.github.ameralreyahi.aether.metainfo.xml", mode = "644" },
   { source = "../../packaging/linux/aether-daemon.service", dest = "/usr/lib/systemd/user/aether-daemon.service", mode = "644" },
   { source = "../../packaging/linux/aether_vk_layer.json", dest = "/usr/share/vulkan/implicit_layer.d/aether_vk_layer.json", mode = "644" },
+  { source = "../../assets/icons/aether.png", dest = "/usr/share/icons/hicolor/256x256/apps/aether.png", mode = "644" },
+  { source = "../../assets/icons/aether.svg", dest = "/usr/share/icons/hicolor/scalable/apps/aether.svg", mode = "644" },
 ]
 
 [lints]

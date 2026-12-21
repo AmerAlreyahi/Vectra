@@ -8,6 +8,8 @@
     Scope="perUser">
     <MajorUpgrade DowngradeErrorMessage="A newer version of Aether is already installed." />
     <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AetherIcon" SourceFile="..\..\assets\icons\aether.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AetherIcon" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="INSTALLFOLDER" Name="Programs">

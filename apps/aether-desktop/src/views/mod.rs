@@ -12,27 +12,78 @@ use aether_ui_kit::{
     shell, status_pill,
 };
 use iced::border::Radius;
-use iced::widget::{button, column, container, row, text};
+use iced::widget::{button, canvas, column, container, row, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::state::{AetherApp, Message, ViewId};
 
+struct BrandMark;
+
+impl<Message> canvas::Program<Message> for BrandMark {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &iced::Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<canvas::Geometry<iced::Renderer>> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let scale = bounds.width.min(bounds.height) / 24.0;
+        let pt = |x: f32, y: f32| iced::Point::new(x * scale, y * scale);
+        let stroke = canvas::Stroke::default()
+            .with_color(Color::WHITE)
+            .with_width((2.2 * scale).max(1.2))
+            .with_line_cap(canvas::LineCap::Round)
+            .with_line_join(canvas::LineJoin::Round);
+
+        let top = canvas::Path::new(|b| {
+            b.move_to(pt(12.0, 2.0));
+            b.line_to(pt(2.0, 7.0));
+            b.line_to(pt(12.0, 12.0));
+            b.line_to(pt(22.0, 7.0));
+            b.close();
+        });
+        let mid = canvas::Path::new(|b| {
+            b.move_to(pt(2.0, 12.0));
+            b.line_to(pt(12.0, 17.0));
+            b.line_to(pt(22.0, 12.0));
+        });
+        let bot = canvas::Path::new(|b| {
+            b.move_to(pt(2.0, 17.0));
+            b.line_to(pt(12.0, 22.0));
+            b.line_to(pt(22.0, 17.0));
+        });
+
+        frame.stroke(&top, stroke);
+        frame.stroke(&mid, stroke);
+        frame.stroke(&bot, stroke);
+        vec![frame.into_geometry()]
+    }
+}
+
 pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
     let t: PaletteTokens = app.theme.tokens();
 
-    let brand_icon = container(text("A").size(14).color(Color::WHITE))
-        .width(Length::Fixed(28.0))
-        .height(Length::Fixed(28.0))
-        .align_x(Alignment::Center)
-        .align_y(Alignment::Center)
-        .style(move |_| container::Style {
-            background: Some(Background::Color(t.accent_solid)),
-            border: Border {
-                radius: Radius::from(8.0),
-                ..Default::default()
-            },
+    let brand_icon = container(
+        canvas(BrandMark)
+            .width(Length::Fixed(16.0))
+            .height(Length::Fixed(16.0)),
+    )
+    .width(Length::Fixed(28.0))
+    .height(Length::Fixed(28.0))
+    .align_x(Alignment::Center)
+    .align_y(Alignment::Center)
+    .style(move |_| container::Style {
+        background: Some(Background::Color(t.accent_solid)),
+        border: Border {
+            radius: Radius::from(8.0),
             ..Default::default()
-        });
+        },
+        ..Default::default()
+    });
 
     let ver_pill = container(
         text(format!("v{}", env!("CARGO_PKG_VERSION")))

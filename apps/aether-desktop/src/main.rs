@@ -13,6 +13,8 @@ use iced::futures::SinkExt as _;
 use iced::{Element, Size, Subscription, Theme, stream};
 use state::{AetherApp, Message, ViewId};
 
+const APP_ICON_RGBA: &[u8] = include_bytes!("../../../assets/icons/aether-64.rgba");
+
 fn parse_initial_view(args: &[String]) -> ViewId {
     for pair in args.windows(2) {
         if pair[0] == "--view"
@@ -99,8 +101,12 @@ fn main() -> iced::Result {
     .title("Aether — GPU Control & Overlay")
     .theme(theme)
     .subscription(subscription)
-    .centered()
-    .window_size(Size::new(1240.0, 740.0))
+    .window(iced::window::Settings {
+        size: Size::new(1240.0, 740.0),
+        position: iced::window::Position::Centered,
+        icon: iced::window::icon::from_rgba(APP_ICON_RGBA.to_vec(), 64, 64).ok(),
+        ..Default::default()
+    })
     .run()
 }
 
@@ -195,5 +201,11 @@ mod tests {
             parse_initial_view(&["aether".into(), "--view".into(), "tune".into()]),
             ViewId::Tune
         );
+    }
+
+    #[test]
+    fn embedded_app_icon_is_valid_rgba() {
+        assert_eq!(APP_ICON_RGBA.len(), 64 * 64 * 4);
+        assert!(iced::window::icon::from_rgba(APP_ICON_RGBA.to_vec(), 64, 64).is_ok());
     }
 }

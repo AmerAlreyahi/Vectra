@@ -25,6 +25,7 @@ OutputBaseFilename=Aether-Setup-{#MyAppVersion}-x64
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\..\assets\icons\aether.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Files]
