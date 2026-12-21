@@ -96,7 +96,6 @@ pub(crate) enum Message {
     ToggleSidebar,
     CycleTheme,
     SelectTheme(MatteThemeKind),
-    SearchChanged(String),
     ToggleOsdEnabled,
     // Tune view
     SelectProfile(u8),

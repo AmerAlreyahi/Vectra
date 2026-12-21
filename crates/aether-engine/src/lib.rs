@@ -187,7 +187,7 @@ mod tests {
         let mut cfg = aether_core::AetherConfig::default();
         store.save_atomic(&cfg).unwrap();
         let loaded = store.load().unwrap();
-        assert_eq!(loaded.active_profile_slot, 3);
+        assert_eq!(loaded.active_profile_slot, 1);
 
         cfg.profiles_locked = true;
         let mut slot = cfg.profiles[2].clone();

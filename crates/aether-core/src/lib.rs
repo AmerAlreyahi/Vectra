@@ -92,7 +92,8 @@ mod tests {
     fn config_default_has_five_valid_slots() {
         let cfg = AetherConfig::default();
         assert_eq!(cfg.profiles.len(), 5);
-        assert_eq!(cfg.active_profile().unwrap().slot, 3);
-        assert_eq!(cfg.active_profile().unwrap().name, "Quiet Undervolt");
+        assert_eq!(cfg.active_profile().unwrap().slot, 1);
+        assert_eq!(cfg.active_profile().unwrap().name, "Stock");
+        assert!(!cfg.settings.apply_at_startup);
     }
 }

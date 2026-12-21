@@ -439,7 +439,7 @@ fn probe_platform_hardware(allow_mock_fallback: bool) -> std::io::Result<ProbedH
         if let Ok(mut gpus) = aether_hal_win_amd::AdlxGpuBackend::probe_all() {
             let infos: Vec<GpuInfo> = gpus.iter().map(|g| g.info().clone()).collect();
             return Ok((
-                EngineBackendMode::Live,
+                EngineBackendMode::LiveReadOnly,
                 Box::new(gpus.remove(0)),
                 infos,
                 sensor,
@@ -448,7 +448,7 @@ fn probe_platform_hardware(allow_mock_fallback: bool) -> std::io::Result<ProbedH
         if let Ok(mut gpus) = aether_hal_win_intel::IgclGpuBackend::probe_all() {
             let infos: Vec<GpuInfo> = gpus.iter().map(|g| g.info().clone()).collect();
             return Ok((
-                EngineBackendMode::Live,
+                EngineBackendMode::LiveReadOnly,
                 Box::new(gpus.remove(0)),
                 infos,
                 sensor,
@@ -586,6 +586,7 @@ fn run_worker(
         FanController::DEFAULT_HYSTERESIS_C,
         FanController::DEFAULT_SLEW_PCT_PER_SEC,
     );
+    let mut last_fan_duty: Option<u8> = None;
     let mut filter = SmartAppFilter::new(initial_programs, true);
     let mut _switcher = AutoProfileSwitcher::new(1, 3);
     let mut ft_tracker = FrametimeTracker::new(256);
@@ -607,7 +608,12 @@ fn run_worker(
                 match guard.gpu.apply_tuning(&req) {
                     Ok(()) => {
                         active_fan_curve = match req.fan_mode {
-                            FanMode::Curve(curve) => Some(curve),
+                            FanMode::Curve(curve) => {
+                                if let Some(duty) = last_fan_duty {
+                                    fan_ctrl.reset(duty.into());
+                                }
+                                Some(curve)
+                            }
                             _ => None,
                         };
                         let _ = event_tx.try_send(EngineEvent::TuningApplied);
@@ -638,6 +644,9 @@ fn run_worker(
                 slew_pct_per_sec,
             }) => {
                 fan_ctrl = FanController::new(hysteresis_c, slew_pct_per_sec);
+                if let Some(duty) = last_fan_duty {
+                    fan_ctrl.reset(duty.into());
+                }
                 active_fan_curve = Some(curve);
             }
             Ok(EngineCmd::UpdateOsdConfig(cfg)) => {
@@ -708,7 +717,12 @@ fn run_worker(
 
         match guard.gpu.read_telemetry() {
             Ok(gpu_tel) => {
-                if let Some(curve) = &active_fan_curve {
+                if gpu_tel.fan_duty_pct > 0 {
+                    last_fan_duty = Some(gpu_tel.fan_duty_pct);
+                }
+                if let Some(curve) = &active_fan_curve
+                    && gpu_tel.temperature_c > 0.0
+                {
                     let target = fan_ctrl.step(gpu_tel.temperature_c, dt, curve);
                     let _ = guard.gpu.set_fan_duty(target);
                 }

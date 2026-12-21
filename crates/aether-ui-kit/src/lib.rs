@@ -12,9 +12,9 @@ pub use theme::{
     MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL,
 };
 pub use widgets::{
-    btn_primary, btn_secondary, card, color_pill, kpi_card, matte_input, matte_slider,
-    modal_overlay, pill_tab, rounded_dropdown, rounded_switch, section_kicker, seg_btn,
-    segmented_bar, status_pill, subtle_card,
+    btn_primary, btn_primary_state, btn_secondary, card, color_pill, divider, kpi_card,
+    matte_input, matte_slider, matte_slider_state, modal_overlay, pill_tab, rounded_dropdown,
+    rounded_switch, section_kicker, seg_btn, segmented_bar, status_pill, subtle_card,
 };
 
 #[cfg(test)]

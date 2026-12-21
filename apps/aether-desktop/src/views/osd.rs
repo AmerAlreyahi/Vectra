@@ -207,8 +207,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let viewport = container(osd_box)
         .width(Length::Fill)
-        .height(Length::Fixed(196.0))
-        .padding(20)
+        .height(Length::Fixed(148.0))
+        .padding(16)
         .align_x(align_x)
         .align_y(align_y)
         .style(move |_| container::Style {
@@ -259,12 +259,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             OsdPosition::TopRight => "Top Right".into(),
             OsdPosition::BottomLeft => "Bottom Left".into(),
             OsdPosition::BottomRight => "Bottom Right".into(),
-            OsdPosition::TopLeft => "26, 24 px".into(),
+            OsdPosition::TopLeft => "20, 20 px".into(),
         })
         .size(12)
         .font(MONO_FONT)
         .color(t.text_muted),
-        text(format!("{} active", app.active_sensor_count()))
+        text(format!("·  {} active", app.active_sensor_count()))
             .size(12)
             .font(MONO_FONT)
             .color(t.text_secondary),
@@ -423,7 +423,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                             } else {
                                 t.text_secondary
                             }),
-                            text(&s.source).size(10).font(MONO_FONT).color(t.text_muted),
+                            text(if s.cat_id == "gpu0" || s.cat_id == "vram" {
+                                app.gpu_source_label()
+                            } else {
+                                s.source.as_str()
+                            })
+                            .size(10)
+                            .font(MONO_FONT)
+                            .color(t.text_muted),
                             container(text("")).width(Length::Fill),
                             rounded_switch(s.in_osd, Message::ToggleSensorOsd(id_tog), t),
                         ]
@@ -512,7 +519,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             ]
             .spacing(5),
             scrollable(column(tree_rows).spacing(4).width(Length::Fill))
-                .height(Length::Fixed(310.0)),
+                .height(Length::Fixed(260.0)),
         ]
         .spacing(10)
         .width(Length::Fill),
@@ -558,9 +565,17 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 "Sparkline Only",
                 "Text + Sparkline",
             ];
+            let src_label = if sel.cat_id == "gpu0" || sel.cat_id == "vram" {
+                app.gpu_source_label()
+            } else {
+                sel.source.as_str()
+            };
+            let swatch_btn = |hex: &'static str, color: Color, pal: OsdPaletteId| {
+                color_pill(hex, color, Message::SetOsdPalette(pal), t)
+            };
             column![
                 text(&sel.name).size(15).color(t.text_primary),
-                text(format!("Source: {} · Unit: {}", sel.source, sel.unit))
+                text(format!("Source: {src_label} · Unit: {}", sel.unit))
                     .size(12)
                     .color(t.text_muted),
                 column![
@@ -590,17 +605,29 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
                 column![
-                    text("Accent Swatch").size(12).color(t.text_secondary),
-                    color_pill(
-                        "#3B82F6",
-                        t.accent,
-                        Message::SetOsdPalette(OsdPaletteId::Aether),
-                        t
-                    ),
+                    text("OSD Palette").size(12).color(t.text_secondary),
+                    row![
+                        swatch_btn(
+                            "#60A5FA",
+                            Color::from_rgb8(0x60, 0xA5, 0xFA),
+                            OsdPaletteId::Aether
+                        ),
+                        swatch_btn(
+                            "#FF9F43",
+                            Color::from_rgb8(0xFF, 0x9F, 0x43),
+                            OsdPaletteId::ClassicRtss
+                        ),
+                        swatch_btn(
+                            "#F59E0B",
+                            Color::from_rgb8(0xF5, 0x9E, 0x0B),
+                            OsdPaletteId::AmberPro
+                        ),
+                    ]
+                    .spacing(6),
                 ]
                 .spacing(5),
             ]
-            .spacing(12)
+            .spacing(10)
             .width(Length::Fill)
             .into()
         }

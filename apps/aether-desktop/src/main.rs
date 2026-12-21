@@ -102,7 +102,8 @@ fn main() -> iced::Result {
     .theme(theme)
     .subscription(subscription)
     .window(iced::window::Settings {
-        size: Size::new(1240.0, 740.0),
+        size: Size::new(1160.0, 690.0),
+        min_size: Some(Size::new(980.0, 620.0)),
         position: iced::window::Position::Centered,
         icon: iced::window::icon::from_rgba(APP_ICON_RGBA.to_vec(), 64, 64).ok(),
         ..Default::default()
@@ -185,9 +186,11 @@ mod tests {
         app.update(Message::SetPollRateLabel("1000 ms".into()));
         assert_eq!(app.config.settings.poll_interval_ms, 1000);
 
-        app.update(Message::SearchChanged("gpu".into()));
-        assert_eq!(app.sensor_search, "gpu");
-        assert_eq!(app.prog_search, "gpu");
+        app.update(Message::SetSettingsTab(
+            crate::messages::SettingsTab::AutoProfiles,
+        ));
+        assert_eq!(app.active_view, ViewId::Settings);
+        assert_eq!(app.settings_tab, crate::messages::SettingsTab::AutoProfiles);
 
         app.update(Message::IssueTitleChanged("Test report".into()));
         app.update(Message::IssueDetailsChanged("Repro steps".into()));

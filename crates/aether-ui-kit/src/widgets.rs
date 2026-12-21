@@ -59,48 +59,64 @@ pub fn kpi_card<'a, M: 'a>(
     t: PaletteTokens,
 ) -> Element<'a, M> {
     let pct = (ratio.clamp(0.0, 1.0) * 100.0).round() as u16;
-    let fill_parts = pct.max(1);
-    let empty_parts = 100_u16.saturating_sub(fill_parts);
-    let bar = container(
-        row![
-            container(text(""))
-                .width(Length::FillPortion(fill_parts))
-                .height(Length::Fixed(4.0))
-                .style(move |_| container::Style {
-                    background: Some(Background::Color(bar_color)),
-                    border: Border {
-                        radius: Radius::from(RADIUS_PILL),
-                        ..Default::default()
-                    },
+    let bar: Element<'a, M> = if pct == 0 {
+        container(text(""))
+            .width(Length::Fill)
+            .height(Length::Fixed(4.0))
+            .style(move |_| container::Style {
+                background: Some(Background::Color(t.pill_bg)),
+                border: Border {
+                    radius: Radius::from(RADIUS_PILL),
                     ..Default::default()
-                }),
-            container(text(""))
-                .width(Length::FillPortion(empty_parts.max(1)))
-                .height(Length::Fixed(4.0)),
-        ]
-        .width(Length::Fill),
-    )
-    .width(Length::Fill)
-    .height(Length::Fixed(4.0))
-    .style(move |_| container::Style {
-        background: Some(Background::Color(t.pill_bg)),
-        border: Border {
-            radius: Radius::from(RADIUS_PILL),
+                },
+                ..Default::default()
+            })
+            .into()
+    } else {
+        let empty_parts = 100_u16.saturating_sub(pct);
+        container(
+            row![
+                container(text(""))
+                    .width(Length::FillPortion(pct))
+                    .height(Length::Fixed(4.0))
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(bar_color)),
+                        border: Border {
+                            radius: Radius::from(RADIUS_PILL),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }),
+                container(text(""))
+                    .width(Length::FillPortion(empty_parts.max(1)))
+                    .height(Length::Fixed(4.0)),
+            ]
+            .width(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fixed(4.0))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(t.pill_bg)),
+            border: Border {
+                radius: Radius::from(RADIUS_PILL),
+                ..Default::default()
+            },
             ..Default::default()
-        },
-        ..Default::default()
-    });
+        })
+        .into()
+    };
 
     card(
         column![
             row![
                 section_kicker(title, t),
+                container(text("")).width(Length::Fill),
                 text(meta).size(12).font(MONO_FONT).color(t.text_muted),
             ]
             .align_y(Alignment::Center)
             .spacing(8)
             .width(Length::Fill),
-            text(value).size(20).font(MONO_FONT).color(value_color),
+            text(value).size(22).font(MONO_FONT).color(value_color),
             bar,
         ]
         .spacing(10)
@@ -288,28 +304,62 @@ where
         .into()
 }
 
+pub fn divider<'a, M: 'a>(t: PaletteTokens) -> Element<'a, M> {
+    container(text(""))
+        .width(Length::Fill)
+        .height(Length::Fixed(1.0))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(t.border_subtle)),
+            ..Default::default()
+        })
+        .into()
+}
+
 pub fn btn_primary<'a, M: Clone + 'a>(
     label: &'a str,
     on_press: M,
     t: PaletteTokens,
 ) -> Element<'a, M> {
-    button(text(label).size(12).color(Color::WHITE))
+    btn_primary_state(label, Some(on_press), t)
+}
+
+pub fn btn_primary_state<'a, M: Clone + 'a>(
+    label: &'a str,
+    on_press: Option<M>,
+    t: PaletteTokens,
+) -> Element<'a, M> {
+    let enabled = on_press.is_some();
+    let mut btn =
+        button(
+            text(label)
+                .size(12)
+                .color(if enabled { Color::WHITE } else { t.text_muted }),
+        )
         .padding(Padding::from([6, 13]))
-        .on_press(on_press)
         .style(move |_, status| button::Style {
-            background: Some(Background::Color(match status {
-                button::Status::Hovered => t.accent,
-                _ => t.accent_solid,
+            background: Some(Background::Color(if !enabled {
+                t.pill_bg
+            } else if matches!(status, button::Status::Hovered) {
+                t.accent
+            } else {
+                t.accent_solid
             })),
             border: Border {
-                color: t.accent_solid,
+                color: if enabled {
+                    t.accent_solid
+                } else {
+                    t.border_subtle
+                },
                 width: 1.0,
                 radius: Radius::from(RADIUS_CONTROL),
             },
-            text_color: Color::WHITE,
+            text_color: if enabled { Color::WHITE } else { t.text_muted },
             ..Default::default()
-        })
-        .into()
+        });
+    if let Some(msg) = on_press {
+        btn = btn.on_press(msg);
+    }
+    btn.into()
 }
 
 pub fn btn_secondary<'a, M: Clone + 'a>(
@@ -432,26 +482,47 @@ pub fn matte_slider<'a, M>(
 where
     M: Clone + 'a,
 {
-    slider(range, value, on_change)
-        .step(step)
-        .height(18)
-        .style(move |_, _| slider::Style {
-            rail: slider::Rail {
-                backgrounds: (Background::Color(t.accent), Background::Color(t.pill_bg)),
-                width: 4.0,
-                border: Border {
-                    radius: Radius::from(RADIUS_PILL),
-                    ..Default::default()
-                },
+    matte_slider_state(range, value, step, on_change, true, t)
+}
+
+pub fn matte_slider_state<'a, M>(
+    range: std::ops::RangeInclusive<i32>,
+    value: i32,
+    step: i32,
+    on_change: impl Fn(i32) -> M + 'a,
+    enabled: bool,
+    t: PaletteTokens,
+) -> Element<'a, M>
+where
+    M: Clone + 'a,
+{
+    let active_color = if enabled { t.accent } else { t.border_input };
+    let handle_color = if enabled { t.accent } else { t.text_muted };
+    slider(range, value, move |v| {
+        on_change(if enabled { v } else { value })
+    })
+    .step(step)
+    .height(18)
+    .style(move |_, _| slider::Style {
+        rail: slider::Rail {
+            backgrounds: (
+                Background::Color(active_color),
+                Background::Color(t.pill_bg),
+            ),
+            width: 4.0,
+            border: Border {
+                radius: Radius::from(RADIUS_PILL),
+                ..Default::default()
             },
-            handle: slider::Handle {
-                shape: slider::HandleShape::Circle { radius: 7.0 },
-                background: Background::Color(t.accent),
-                border_width: 2.0,
-                border_color: t.bg_card,
-            },
-        })
-        .into()
+        },
+        handle: slider::Handle {
+            shape: slider::HandleShape::Circle { radius: 7.0 },
+            background: Background::Color(handle_color),
+            border_width: 2.0,
+            border_color: t.bg_card,
+        },
+    })
+    .into()
 }
 
 pub fn matte_input<'a, M: Clone + 'a>(

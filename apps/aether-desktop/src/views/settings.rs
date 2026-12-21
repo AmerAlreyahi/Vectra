@@ -76,7 +76,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         SettingsTab::Appearance => "Themes & Appearance",
         #[cfg(not(feature = "ms_store"))]
         SettingsTab::Updates => "Updates",
-        SettingsTab::Backup => "Backup and transfer",
+        SettingsTab::Backup => "Backup & Transfer",
         SettingsTab::About => "About Aether",
     };
 
@@ -107,7 +107,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         t,
     ));
     console_items.push(subnav_btn(
-        "Backup and transfer",
+        "Backup & Transfer",
         app.settings_tab == SettingsTab::Backup,
         SettingsTab::Backup,
         t,

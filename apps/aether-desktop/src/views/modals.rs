@@ -14,18 +14,13 @@ pub(crate) fn report_issue_dialog<'a>(
     t: PaletteTokens,
 ) -> Element<'a, Message> {
     column![
-        row![
-            column![
-                text("Report an Issue").size(16).color(t.text_primary),
-                text("Send a bug report, GPU detection issue, or feature request to GitHub.")
-                    .size(12)
-                    .color(t.text_muted),
-            ]
-            .spacing(2)
-            .width(Length::Fill),
-            btn_secondary("Close", Message::CloseReportModal, t),
+        column![
+            text("Report an Issue").size(16).color(t.text_primary),
+            text("Send a bug report, GPU detection issue, or feature request to GitHub.")
+                .size(12)
+                .color(t.text_muted),
         ]
-        .align_y(Alignment::Center)
+        .spacing(2)
         .width(Length::Fill),
         segmented_bar(
             vec![

@@ -281,7 +281,7 @@ impl Default for AppSettings {
             fan_slew_pct_per_sec: 5.0,
             close_to_tray: true,
             start_minimized: false,
-            apply_at_startup: true,
+            apply_at_startup: false,
             auto_exclude_non_games: true,
             direct_composition: true,
             auto_hide_in_screenshots: true,
@@ -311,7 +311,7 @@ impl Default for AetherConfig {
     fn default() -> Self {
         Self {
             schema_version: 1,
-            active_profile_slot: 3,
+            active_profile_slot: 1,
             profiles_locked: false,
             profiles: ProfileSlot::default_slots(),
             osd: OsdConfig::default(),

@@ -2,8 +2,9 @@
 
 use aether_core::LimitPriority;
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary, btn_secondary, card, kpi_card,
-    matte_slider, rounded_switch, section_kicker, seg_btn, segmented_bar, status_pill,
+    MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary_state, btn_secondary, card, divider,
+    kpi_card, matte_slider_state, rounded_switch, section_kicker, seg_btn, segmented_bar,
+    status_pill,
 };
 use iced::border::Radius;
 use iced::widget::{button, column, container, row, text};
@@ -60,7 +61,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     .map(|f| format!("{f}%"))
                     .unwrap_or_else(|| "—".into())
             ),
-            format!("{tc:.0} C"),
+            format!("{tc:.0} °C"),
             tc / 100.0,
             t.success_dot,
             t.success_text,
@@ -193,7 +194,11 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 ]
                 .spacing(2)
                 .width(Length::Fill),
-                btn_secondary("Edit", Message::SwitchView(ViewId::Settings), t,),
+                btn_secondary(
+                    "Edit",
+                    Message::SetSettingsTab(SettingsTab::AutoProfiles),
+                    t
+                ),
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill),
@@ -215,13 +220,25 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let fan_duty = active_p.map(|p| p.fan_duty_pct).unwrap_or(49);
     let fps_lim = active_p.and_then(|p| p.fps_limit).unwrap_or(0);
     let prio = active_p.map(|p| p.priority).unwrap_or(LimitPriority::Power);
+    let can_tune = !ro && !app.config.profiles_locked;
+    let can_volt = can_tune && app.config.settings.voltage_unlocked;
+    let offset_color = if can_tune {
+        t.accent_text
+    } else {
+        t.text_muted
+    };
+    let val_color = if can_tune {
+        t.text_primary
+    } else {
+        t.text_muted
+    };
 
     let tuning_card = card(
         column![
             row![
                 section_kicker("Clocks & Voltage", t),
                 container(text("")).width(Length::Fill),
-                btn_secondary("Curve Editor ->", Message::SwitchView(ViewId::Curves), t),
+                btn_secondary("Curve Editor →", Message::SwitchView(ViewId::Curves), t),
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill),
@@ -233,9 +250,16 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         text(format!("{core_off:+} MHz"))
                             .size(12)
                             .font(MONO_FONT)
-                            .color(t.accent_text),
+                            .color(offset_color),
                     ],
-                    matte_slider(-500..=300, core_off, 5, Message::CoreOffsetChanged, t),
+                    matte_slider_state(
+                        -500..=300,
+                        core_off,
+                        5,
+                        Message::CoreOffsetChanged,
+                        can_tune,
+                        t,
+                    ),
                 ]
                 .spacing(6)
                 .width(Length::Fill),
@@ -246,9 +270,16 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         text(format!("{mem_off:+} MHz"))
                             .size(12)
                             .font(MONO_FONT)
-                            .color(t.accent_text),
+                            .color(offset_color),
                     ],
-                    matte_slider(-500..=1500, mem_off, 5, Message::MemOffsetChanged, t),
+                    matte_slider_state(
+                        -500..=1500,
+                        mem_off,
+                        5,
+                        Message::MemOffsetChanged,
+                        can_tune,
+                        t,
+                    ),
                 ]
                 .spacing(6)
                 .width(Length::Fill),
@@ -267,9 +298,17 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     .font(MONO_FONT)
                     .color(t.text_muted),
                 ],
-                matte_slider(0..=100, volt_off, 1, Message::VoltOffsetChanged, t),
+                matte_slider_state(
+                    0..=100,
+                    volt_off,
+                    1,
+                    Message::VoltOffsetChanged,
+                    can_volt,
+                    t,
+                ),
             ]
             .spacing(6),
+            divider(t),
             row![
                 section_kicker("Power & Thermal Limits", t),
                 container(text("")).width(Length::Fill),
@@ -308,14 +347,15 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         text(format!("{power_lim}%"))
                             .size(12)
                             .font(MONO_FONT)
-                            .color(t.text_primary),
+                            .color(val_color),
                     ],
-                    matte_slider(
+                    matte_slider_state(
                         35..=115,
                         power_lim as i32,
                         1,
                         |v| Message::PowerLimitChanged(v as u32),
-                        t
+                        can_tune,
+                        t,
                     ),
                 ]
                 .spacing(6)
@@ -324,23 +364,25 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     row![
                         text("Temp Limit").size(12).color(t.text_primary),
                         container(text("")).width(Length::Fill),
-                        text(format!("{temp_lim} C"))
+                        text(format!("{temp_lim} °C"))
                             .size(12)
                             .font(MONO_FONT)
-                            .color(t.text_primary),
+                            .color(val_color),
                     ],
-                    matte_slider(
+                    matte_slider_state(
                         65..=92,
                         temp_lim as i32,
                         1,
                         |v| Message::TempLimitChanged(v as u32),
-                        t
+                        can_tune,
+                        t,
                     ),
                 ]
                 .spacing(6)
                 .width(Length::Fill),
             ]
             .spacing(16),
+            divider(t),
             row![
                 section_kicker("Fan & Framerate Limit", t),
                 container(text("")).width(Length::Fill),
@@ -385,14 +427,15 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         ))
                         .size(12)
                         .font(MONO_FONT)
-                        .color(t.text_primary),
+                        .color(val_color),
                     ],
-                    matte_slider(
+                    matte_slider_state(
                         0..=100,
                         fan_duty as i32,
                         1,
                         |v| Message::FanDutyChanged(v as u32),
-                        t
+                        can_tune,
+                        t,
                     ),
                 ]
                 .spacing(6)
@@ -408,20 +451,26 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         })
                         .size(12)
                         .font(MONO_FONT)
-                        .color(t.success_text),
+                        .color(if can_tune {
+                            t.success_text
+                        } else {
+                            t.text_muted
+                        }),
                     ],
-                    matte_slider(
+                    matte_slider_state(
                         0..=360,
                         fps_lim as i32,
                         1,
                         |v| Message::FpsLimitChanged(v as u32),
-                        t
+                        can_tune,
+                        t,
                     ),
                 ]
                 .spacing(6)
                 .width(Length::Fill),
             ]
             .spacing(16),
+            divider(t),
             row![
                 row![
                     rounded_switch(
@@ -442,22 +491,19 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     Message::SaveActiveProfile,
                     t,
                 ),
-                btn_primary("Apply", Message::ApplyTune, t),
+                btn_primary_state("Apply", (!ro).then_some(Message::ApplyTune), t),
             ]
             .spacing(8)
             .align_y(Alignment::Center)
             .width(Length::Fill),
         ]
-        .spacing(14)
+        .spacing(10)
         .width(Length::Fill),
         t,
     )
-    .width(Length::FillPortion(8))
-    .height(Length::Fill);
+    .width(Length::FillPortion(8));
 
-    let _ = SettingsTab::AutoProfiles;
-
-    let mut root = column![header].spacing(18).width(Length::Fill);
+    let mut root = column![header].spacing(14).width(Length::Fill);
     if ro {
         root = root.push(
             container(
@@ -484,8 +530,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     root.push(kpis)
         .push(
             row![profiles_card, tuning_card]
-                .spacing(18)
-                .height(Length::Fixed(430.0))
+                .spacing(14)
                 .width(Length::Fill),
         )
         .into()

@@ -50,7 +50,6 @@ pub(crate) struct AetherApp {
     pub(crate) active_view: ViewId,
     pub(crate) sidebar_collapsed: bool,
     pub(crate) theme: MatteThemeKind,
-    pub(crate) top_search: String,
     pub(crate) status_toast: Option<String>,
     pub(crate) watchdog_banner: Option<String>,
     // Tune draft state
@@ -197,7 +196,6 @@ impl AetherApp {
             active_view: initial_view,
             sidebar_collapsed: false,
             theme,
-            top_search: String::new(),
             status_toast: None,
             watchdog_banner: None,
             link_limits: true,
@@ -270,6 +268,29 @@ impl AetherApp {
             Some(EngineBackendMode::LiveReadOnly) => "Read-Only",
             _ => "MockGPU",
         }
+    }
+
+    pub(crate) fn gpu_source_label(&self) -> &'static str {
+        let name = self.gpu_name().to_ascii_lowercase();
+        if name.contains("nvidia")
+            || name.contains("geforce")
+            || name.contains("rtx")
+            || name.contains("gtx")
+        {
+            "NVAPI"
+        } else if name.contains("amd") || name.contains("radeon") {
+            "ADLX"
+        } else if name.contains("intel") || name.contains("arc") || name.contains("iris") {
+            "IGCL"
+        } else if cfg!(target_os = "linux") {
+            "sysfs"
+        } else {
+            "Display"
+        }
+    }
+
+    fn save_config_best_effort(&self) {
+        let _ = self.store.save_atomic(&self.config);
     }
 
     pub(crate) fn active_sensor_count(&self) -> usize {
@@ -407,19 +428,17 @@ impl AetherApp {
             Message::CycleTheme => {
                 self.theme = self.theme.next();
                 self.config.settings.theme = theme_to_id(self.theme);
+                self.save_config_best_effort();
             }
             Message::SelectTheme(t) => {
                 self.theme = t;
                 self.config.settings.theme = theme_to_id(t);
-            }
-            Message::SearchChanged(s) => {
-                self.sensor_search = s.clone();
-                self.prog_search = s.clone();
-                self.top_search = s;
+                self.save_config_best_effort();
             }
             Message::ToggleOsdEnabled => {
                 self.config.osd.enabled = !self.config.osd.enabled;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::SelectProfile(slot) => {
                 if (1..=5).contains(&slot) {
@@ -525,7 +544,7 @@ impl AetherApp {
             }
             Message::ResetVfCurve => {
                 self.vf_curve = VfCurve::default_reference();
-                self.vf_curve.shift_mhz(45);
+                self.status_toast = Some("Reset V/F curve to stock reference".into());
             }
             Message::SelectFanPreset(preset) => {
                 self.fan_curve = match preset {
@@ -629,6 +648,7 @@ impl AetherApp {
                         s.in_osd = target;
                     }
                 }
+                self.sync_osd();
             }
             Message::SetPollRateLabel(lbl) => {
                 let ms = match lbl.as_str() {
@@ -657,6 +677,7 @@ impl AetherApp {
                 if let Some(s) = self.sensors.iter_mut().find(|s| s.id == id) {
                     s.in_osd = !s.in_osd;
                 }
+                self.sync_osd();
             }
             Message::ToggleSensorTray(id) => {
                 if let Some(s) = self.sensors.iter_mut().find(|s| s.id == id) {
@@ -798,15 +819,21 @@ impl AetherApp {
                 self.sync_programs();
                 self.status_toast = Some(format!("Added {exe_name} to allowlist"));
             }
-            Message::SetSettingsTab(tab) => self.settings_tab = tab,
+            Message::SetSettingsTab(tab) => {
+                self.settings_tab = tab;
+                self.active_view = ViewId::Settings;
+            }
             Message::ToggleCloseToTray => {
                 self.config.settings.close_to_tray = !self.config.settings.close_to_tray;
+                self.save_config_best_effort();
             }
             Message::ToggleStartMinimized => {
                 self.config.settings.start_minimized = !self.config.settings.start_minimized;
+                self.save_config_best_effort();
             }
             Message::ToggleDirectComposition => {
                 self.config.settings.direct_composition = !self.config.settings.direct_composition;
+                self.save_config_best_effort();
             }
             Message::ToggleHideOsdInShots => {
                 self.config.settings.auto_hide_in_screenshots =
@@ -814,19 +841,27 @@ impl AetherApp {
                 self.config.osd.exclude_from_capture =
                     self.config.settings.auto_hide_in_screenshots;
                 self.sync_osd();
+                self.save_config_best_effort();
             }
             Message::ToggleVoltageUnlock => {
                 self.config.settings.voltage_unlocked = !self.config.settings.voltage_unlocked;
+                self.save_config_best_effort();
             }
             Message::ToggleAutoSwitch2d3d => {
                 self.config.settings.auto_switch_2d_3d = !self.config.settings.auto_switch_2d_3d;
+                self.save_config_best_effort();
             }
-            Message::SetLogLevel(lvl) => self.config.settings.log_level = lvl,
+            Message::SetLogLevel(lvl) => {
+                self.config.settings.log_level = lvl;
+                self.save_config_best_effort();
+            }
             Message::SetFanHysteresis(v) => {
                 self.config.settings.fan_hysteresis_c = (v as f32).clamp(1.0, 8.0);
+                self.save_config_best_effort();
             }
             Message::SetFanSlewRate(v) => {
                 self.config.settings.fan_slew_pct_per_sec = (v as f32).clamp(1.0, 20.0);
+                self.save_config_best_effort();
             }
             Message::ReloadConfig => match self.store.load() {
                 Ok(cfg) => {

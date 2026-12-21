@@ -8,8 +8,8 @@ pub(crate) mod settings;
 pub(crate) mod tune;
 
 use aether_ui_kit::{
-    MONO_FONT, NavItem, PaletteTokens, RADIUS_PILL, btn_secondary, matte_input, modal_overlay,
-    shell, status_pill,
+    MONO_FONT, NavItem, PaletteTokens, RADIUS_PILL, btn_secondary, modal_overlay, shell,
+    status_pill,
 };
 use iced::border::Radius;
 use iced::widget::{button, canvas, column, container, row, text};
@@ -144,17 +144,8 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
         ver_pill,
         gpu_chip,
         container(text("")).width(Length::Fill),
-        container(matte_input(
-            "Search sensors, programs, settings...",
-            &app.top_search,
-            Message::SearchChanged,
-            t,
-        ))
-        .width(Length::Fixed(240.0)),
-        container(text("")).width(Length::Fill),
         osd_pill,
         btn_secondary("Theme", Message::CycleTheme, t),
-        btn_secondary("Report issue", Message::OpenReportModal, t),
     ]
     .spacing(10)
     .align_y(Alignment::Center)

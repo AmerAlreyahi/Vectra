@@ -2,7 +2,7 @@
 
 use aether_core::OverlayState;
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, RADIUS_PILL, btn_primary, btn_secondary, card, matte_input, pill_tab,
+    MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, matte_input, pill_tab,
     rounded_dropdown, status_pill,
 };
 use iced::border::Radius;
@@ -84,7 +84,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     ]
     .spacing(8);
 
-    let categories = ["All categories", "Game", "App", "GPU App"];
+    let categories = ["All categories", "Game", "App", "GPU App", "System"];
     let filters = row![
         matte_input(
             "Filter by app name or executable...",
@@ -146,40 +146,33 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .into()
             } else {
                 let badge_char = p.display_name.chars().next().unwrap_or('A').to_string();
-                container(text(badge_char).size(14).color(Color::WHITE))
-                    .width(Length::Fixed(36.0))
-                    .height(Length::Fixed(36.0))
-                    .align_x(Alignment::Center)
-                    .align_y(Alignment::Center)
-                    .style(move |_| container::Style {
-                        background: Some(Background::Color(if is_excl {
-                            Color::from_rgb8(0x47, 0x55, 0x69)
+                container(text(badge_char).size(14).color(if is_excl {
+                    t.text_primary
+                } else {
+                    Color::WHITE
+                }))
+                .width(Length::Fixed(36.0))
+                .height(Length::Fixed(36.0))
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Center)
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(if is_excl {
+                        t.bg_card_subtle
+                    } else {
+                        t.accent_solid
+                    })),
+                    border: Border {
+                        color: if is_excl {
+                            t.border_input
                         } else {
-                            t.accent_solid
-                        })),
-                        border: Border {
-                            radius: Radius::from(9.0),
-                            ..Default::default()
+                            Color::TRANSPARENT
                         },
-                        ..Default::default()
-                    })
-                    .into()
-            };
-
-            let excl_mark: Element<'a, Message> = if is_excl {
-                container(text("-").size(10).color(Color::WHITE))
-                    .padding(Padding::from([0, 4]))
-                    .style(|_| container::Style {
-                        background: Some(Background::Color(Color::from_rgb8(0xEF, 0x44, 0x44))),
-                        border: Border {
-                            radius: Radius::from(RADIUS_PILL),
-                            ..Default::default()
-                        },
-                        ..Default::default()
-                    })
-                    .into()
-            } else {
-                text("").into()
+                        width: 1.0,
+                        radius: Radius::from(9.0),
+                    },
+                    ..Default::default()
+                })
+                .into()
             };
 
             let fps_txt = p
@@ -193,7 +186,6 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     row![
                         text(&p.display_name).size(13).color(t.text_primary),
                         text(&p.category).size(10).color(t.text_muted),
-                        excl_mark,
                     ]
                     .spacing(8)
                     .align_y(Alignment::Center),
