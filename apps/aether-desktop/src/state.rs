@@ -30,6 +30,7 @@ pub(crate) struct AetherApp {
     pub(crate) store: ProfileStore,
     pub(crate) engine: Option<EngineHandle>,
     pub(crate) snapshot: TelemetrySnapshot,
+    pub(crate) last_snapshot_ptr: usize,
     pub(crate) active_view: ViewId,
     pub(crate) sidebar_collapsed: bool,
     pub(crate) window_maximized: bool,
@@ -171,6 +172,7 @@ impl AetherApp {
             store,
             engine,
             snapshot,
+            last_snapshot_ptr: 0,
             active_view: initial_view,
             sidebar_collapsed: false,
             window_maximized: false,
@@ -348,7 +350,12 @@ impl AetherApp {
         match msg {
             Message::Tick => {
                 if let Some(engine) = &self.engine {
-                    self.snapshot = (*engine.latest_snapshot()).clone();
+                    let latest = engine.latest_snapshot();
+                    let ptr = std::sync::Arc::as_ptr(&latest) as usize;
+                    if ptr != self.last_snapshot_ptr {
+                        self.last_snapshot_ptr = ptr;
+                        self.snapshot = (*latest).clone();
+                    }
                     while let Some(ev) = engine.try_recv_event() {
                         match ev {
                             EngineEvent::WatchdogTripped { reason } => {
@@ -699,13 +706,6 @@ impl AetherApp {
                 self.sync_osd();
                 self.save_config_best_effort();
             }
-            Message::MoveOsdGroupDelta(idx, delta) => {
-                let len = self.config.osd.groups.len() as isize;
-                let target = (idx as isize + delta).clamp(0, len.saturating_sub(1)) as usize;
-                move_item(&mut self.config.osd.groups, idx, target);
-                self.sync_osd();
-                self.save_config_best_effort();
-            }
             Message::ToggleOsdGroupDivider(idx) => {
                 if let Some(g) = self.config.osd.groups.get_mut(idx) {
                     g.divider_after = !g.divider_after;
@@ -837,14 +837,6 @@ impl AetherApp {
             Message::SetSettingsTab(tab) => {
                 self.settings_tab = tab;
                 self.active_view = ViewId::Settings;
-            }
-            Message::ToggleCloseToTray => {
-                self.config.settings.close_to_tray = !self.config.settings.close_to_tray;
-                self.save_config_best_effort();
-            }
-            Message::ToggleStartMinimized => {
-                self.config.settings.start_minimized = !self.config.settings.start_minimized;
-                self.save_config_best_effort();
             }
             Message::ToggleDirectComposition => {
                 self.config.settings.direct_composition = !self.config.settings.direct_composition;

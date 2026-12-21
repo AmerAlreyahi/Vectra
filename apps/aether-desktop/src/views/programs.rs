@@ -2,8 +2,8 @@
 
 use aether_core::OverlayState;
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, btn_primary, btn_secondary, card, divider, inter_weight, matte_input,
-    pill_tab, rounded_dropdown, section_kicker, status_pill,
+    MONO_FONT, PaletteTokens, btn_primary_state, btn_secondary, card, divider, inter_weight,
+    matte_input, pill_tab, rounded_dropdown, section_kicker, status_pill, styled_scrollable,
 };
 use iced::border::Radius;
 use iced::font::Weight;
@@ -59,7 +59,11 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 t
             ))
             .width(Length::FillPortion(4)),
-            btn_primary("+ Add executable", Message::AddCustomProgram, t),
+            btn_primary_state(
+                "+ Add executable",
+                (!app.new_program_exe.trim().is_empty()).then_some(Message::AddCustomProgram),
+                t,
+            ),
         ]
         .spacing(10)
         .align_y(Alignment::Center)
@@ -270,14 +274,23 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .width(Length::Fill)
         .into();
 
-        let mut list_items: Vec<Element<'a, Message>> = vec![header_row, divider(t)];
+        let mut list_items: Vec<Element<'a, Message>> = Vec::new();
         for (i, r) in rows.into_iter().enumerate() {
             if i > 0 {
                 list_items.push(divider(t));
             }
             list_items.push(r);
         }
-        column(list_items).spacing(10).width(Length::Fill).into()
+        column![
+            header_row,
+            divider(t),
+            styled_scrollable(column(list_items).spacing(10).width(Length::Fill), t)
+                .height(Length::Fill),
+        ]
+        .spacing(10)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
     };
 
     column![
@@ -285,9 +298,10 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         add_bar,
         tabs,
         filters,
-        card(list_body, t).width(Length::Fill),
+        card(list_body, t).width(Length::Fill).height(Length::Fill),
     ]
-    .spacing(16)
+    .spacing(14)
     .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }

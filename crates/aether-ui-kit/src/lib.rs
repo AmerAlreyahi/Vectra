@@ -7,11 +7,11 @@ pub mod shell;
 pub mod theme;
 pub mod widgets;
 
-pub use drag_list::{DragReorderList, compute_drop_index, move_item};
+pub use drag_list::{DragReorderList, compute_drop_index, compute_drop_target, move_item};
 pub use icons::{
     INTER_FONT, INTER_FONT_BYTES, Icon, JETBRAINS_MONO_BYTES, LUCIDE_FONT, LUCIDE_FONT_BYTES, icon,
 };
-pub use shell::{NavItem, caption_button, resizable_frame, shell};
+pub use shell::{CanvasScroll, NavItem, caption_button, resizable_frame, shell};
 pub use theme::{
     MONO_FONT, MatteThemeKind, PaletteTokens, RADIUS_CARD, RADIUS_CONTROL, RADIUS_PILL,
     inter_weight, mono_weight,

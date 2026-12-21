@@ -260,25 +260,30 @@ pub fn styled_scrollable<'a, M: 'a>(
 ) -> scrollable::Scrollable<'a, M> {
     scrollable(container(content).width(Length::Fill).padding(Padding {
         top: 0.0,
-        right: 14.0,
+        right: 10.0,
         bottom: 0.0,
         left: 0.0,
     }))
     .direction(scrollable::Direction::Vertical(
         scrollable::Scrollbar::new()
-            .width(6)
+            .width(5)
             .margin(2)
-            .scroller_width(6),
+            .scroller_width(5),
     ))
     .style(move |_, status| {
-        let hovered = matches!(
-            status,
-            scrollable::Status::Hovered { .. } | scrollable::Status::Dragged { .. }
-        );
-        let scroller_color = if hovered {
-            t.text_muted
-        } else {
-            t.border_input
+        let scroller_color = match status {
+            scrollable::Status::Dragged { .. } => Color {
+                a: 0.65,
+                ..t.text_secondary
+            },
+            scrollable::Status::Hovered { .. } => Color {
+                a: 0.48,
+                ..t.text_muted
+            },
+            _ => Color {
+                a: 0.28,
+                ..t.text_muted
+            },
         };
         scrollable::Style {
             container: container::Style::default(),

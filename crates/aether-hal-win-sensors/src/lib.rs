@@ -237,7 +237,7 @@ mod win {
                 prev_times: None,
                 cpu_name,
             };
-            let _ = s.read_times();
+            s.prev_times = s.read_times();
             s
         }
 

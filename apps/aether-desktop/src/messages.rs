@@ -148,7 +148,6 @@ pub(crate) enum Message {
     ToggleSensorTray(String),
     SetSensorDisplayMode(String),
     ReorderOsdGroup(usize, usize),
-    MoveOsdGroupDelta(usize, isize),
     ToggleOsdGroupDivider(usize),
     SetOsdOpacity(u8),
     SetOsdFontSize(u8),
@@ -170,8 +169,6 @@ pub(crate) enum Message {
     AddCustomProgram,
     // Settings view
     SetSettingsTab(SettingsTab),
-    ToggleCloseToTray,
-    ToggleStartMinimized,
     ToggleDirectComposition,
     ToggleHideOsdInShots,
     ToggleVoltageUnlock,

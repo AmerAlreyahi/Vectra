@@ -5,7 +5,7 @@ use iced::advanced::renderer::Quad;
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Layout, Renderer as _, Shell, Widget};
 use iced::border::Radius;
-use iced::{Background, Border, Element, Event, Length, Rectangle, Size, mouse};
+use iced::{Background, Border, Color, Element, Event, Length, Rectangle, Size, keyboard, mouse};
 
 use crate::theme::PaletteTokens;
 
@@ -22,12 +22,30 @@ pub fn compute_drop_index(cursor_y: f32, list_top: f32, row_heights: &[f32]) -> 
     row_heights.len().saturating_sub(1)
 }
 
+/// Pure drop-target validator returning `Some((from, clamped_to))` when reordering changes order.
+pub fn compute_drop_target(from: usize, hover: usize, len: usize) -> Option<(usize, usize)> {
+    if len == 0 || from >= len {
+        return None;
+    }
+    let to = hover.min(len - 1);
+    (from != to).then_some((from, to))
+}
+
 fn grip_rect(b: Rectangle) -> Rectangle {
     Rectangle {
         x: b.x,
         y: b.y,
-        width: (b.width - 88.0).max(36.0),
+        width: (b.width - 76.0).max(40.0),
         height: 34.0_f32.min(b.height),
+    }
+}
+
+/// Pure centered drop-indicator Y coordinate inside the inter-row gap.
+pub fn compute_drop_bar_y(bounds: Rectangle, spacing: f32, from: usize, to: usize) -> f32 {
+    if to < from {
+        bounds.y - spacing * 0.5 - 1.25
+    } else {
+        bounds.y + bounds.height + spacing * 0.5 - 1.25
     }
 }
 
@@ -125,29 +143,43 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
         let state = tree.state.downcast_ref::<DragState>();
         for (i, (child, child_layout)) in self.items.iter().zip(layout.children()).enumerate() {
             let bounds = child_layout.bounds();
+            child.as_widget().draw(
+                &tree.children[i],
+                renderer,
+                theme,
+                style,
+                child_layout,
+                cursor,
+                viewport,
+            );
+            // Draw drag feedback OVER opaque child cards so highlights are always visible.
             if state.dragging_idx == Some(i) {
                 renderer.fill_quad(
                     Quad {
                         bounds,
                         border: Border {
                             color: self.tokens.accent,
-                            width: 1.5,
-                            radius: Radius::from(8.0),
+                            width: 2.0,
+                            radius: Radius::from(10.0),
                         },
                         ..Default::default()
                     },
-                    Background::Color(self.tokens.accent_soft),
+                    Background::Color(Color {
+                        a: 0.14,
+                        ..self.tokens.accent
+                    }),
                 );
             }
-            if state.dragging_idx.is_some()
-                && state.hover_idx == Some(i)
-                && state.dragging_idx != Some(i)
+            if let (Some(from), Some(to)) = (state.dragging_idx, state.hover_idx)
+                && to == i
+                && from != to
             {
+                let bar_y = compute_drop_bar_y(bounds, self.spacing, from, to);
                 let bar = Rectangle {
-                    x: bounds.x,
-                    y: bounds.y - 2.0,
-                    width: bounds.width,
-                    height: 3.0,
+                    x: bounds.x + 4.0,
+                    y: bar_y,
+                    width: (bounds.width - 4.0).max(0.0),
+                    height: 2.5,
                 };
                 renderer.fill_quad(
                     Quad {
@@ -160,16 +192,24 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
                     },
                     Background::Color(self.tokens.accent),
                 );
+                let dot = Rectangle {
+                    x: bounds.x + 1.0,
+                    y: bar_y - 1.75,
+                    width: 6.0,
+                    height: 6.0,
+                };
+                renderer.fill_quad(
+                    Quad {
+                        bounds: dot,
+                        border: Border {
+                            radius: Radius::from(3.0),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                    Background::Color(self.tokens.accent),
+                );
             }
-            child.as_widget().draw(
-                &tree.children[i],
-                renderer,
-                theme,
-                style,
-                child_layout,
-                cursor,
-                viewport,
-            );
         }
     }
 
@@ -191,6 +231,23 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
             .collect();
         let state = tree.state.downcast_mut::<DragState>();
 
+        match event {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                ..
+            })
+            | Event::Window(iced::window::Event::Unfocused)
+                if state.dragging_idx.is_some() =>
+            {
+                state.dragging_idx = None;
+                state.hover_idx = None;
+                shell.request_redraw();
+                shell.capture_event();
+                return;
+            }
+            _ => {}
+        }
+
         if let Event::Mouse(me) = event {
             match me {
                 mouse::Event::ButtonPressed(mouse::Button::Left) => {
@@ -201,6 +258,7 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
                             if grip_rect(*b).contains(pos) {
                                 state.dragging_idx = Some(i);
                                 state.hover_idx = Some(i);
+                                shell.request_redraw();
                                 shell.capture_event();
                                 return;
                             }
@@ -212,8 +270,11 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
                         && let Some(pos) = cursor.position()
                     {
                         let top = layout.bounds().y;
-                        state.hover_idx = Some(compute_drop_index(pos.y, top, &row_heights));
-                        shell.request_redraw();
+                        let next_hover = compute_drop_index(pos.y, top, &row_heights);
+                        if state.hover_idx != Some(next_hover) {
+                            state.hover_idx = Some(next_hover);
+                            shell.request_redraw();
+                        }
                     }
                 }
                 mouse::Event::ButtonReleased(mouse::Button::Left) => {
@@ -221,8 +282,8 @@ impl<'a, Message> Widget<Message, iced::Theme, iced::Renderer> for DragReorderLi
                         (state.dragging_idx.take(), state.hover_idx.take())
                     {
                         shell.request_redraw();
-                        if from != to && to < self.items.len() {
-                            shell.publish((self.on_reorder)(from, to));
+                        if let Some((src, dst)) = compute_drop_target(from, to, self.items.len()) {
+                            shell.publish((self.on_reorder)(src, dst));
                         }
                         shell.capture_event();
                         return;
@@ -291,17 +352,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn drop_index_and_move_item_math() {
+    fn drop_index_target_and_move_item_math() {
         let heights = [40.0, 40.0, 40.0];
         assert_eq!(compute_drop_index(10.0, 0.0, &heights), 0);
         assert_eq!(compute_drop_index(50.0, 0.0, &heights), 1);
         assert_eq!(compute_drop_index(110.0, 0.0, &heights), 2);
         assert_eq!(compute_drop_index(200.0, 0.0, &heights), 2);
 
+        // Downward drag to last slot, upward drag, same-index no-op, out-of-bounds clamp.
+        assert_eq!(compute_drop_target(0, 2, 4), Some((0, 2)));
+        assert_eq!(compute_drop_target(0, 99, 4), Some((0, 3)));
+        assert_eq!(compute_drop_target(3, 0, 4), Some((3, 0)));
+        assert_eq!(compute_drop_target(2, 2, 4), None);
+        assert_eq!(compute_drop_target(5, 1, 4), None);
+        assert_eq!(compute_drop_target(0, 0, 0), None);
+
         let mut items = vec!["gpu", "mem", "cpu", "fps"];
         move_item(&mut items, 0, 2);
         assert_eq!(items, vec!["mem", "cpu", "gpu", "fps"]);
         move_item(&mut items, 3, 0);
         assert_eq!(items, vec!["fps", "mem", "cpu", "gpu"]);
+        move_item(&mut items, 1, 1);
+        assert_eq!(items, vec!["fps", "mem", "cpu", "gpu"]);
+
+        let row_rect = Rectangle::new(iced::Point::new(10.0, 100.0), Size::new(300.0, 40.0));
+        assert!((compute_drop_bar_y(row_rect, 6.0, 2, 0) - 95.75).abs() < 0.01);
+        assert!((compute_drop_bar_y(row_rect, 6.0, 0, 2) - 141.75).abs() < 0.01);
     }
 }

@@ -218,7 +218,7 @@ fn subscription(_app: &AetherApp) -> Subscription<Message> {
                     .name("aether-ui-tick".into())
                     .spawn(move || {
                         while tx.send(()).is_ok() {
-                            std::thread::sleep(Duration::from_millis(500));
+                            std::thread::sleep(Duration::from_millis(1000));
                         }
                     })
                     .ok();

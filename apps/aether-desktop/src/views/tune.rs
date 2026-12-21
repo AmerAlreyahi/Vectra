@@ -93,28 +93,44 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             "MHz".into(),
             core_mhz
                 .map(|v| v.to_string())
-                .unwrap_or_else(|| "—".into()),
+                .unwrap_or_else(|| "N/A".into()),
             core_mhz.map(|v| (v as f32) / 2400.0).unwrap_or(0.0),
             t.accent,
-            t.text_primary,
+            if core_mhz.is_some() {
+                t.text_primary
+            } else {
+                t.text_muted
+            },
             t
         ),
         kpi_card(
             "Memory Clock",
             "MHz".into(),
-            mem_mhz.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+            mem_mhz
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "N/A".into()),
             mem_mhz.map(|v| (v as f32) / 11500.0).unwrap_or(0.0),
             t.accent,
-            t.text_primary,
+            if mem_mhz.is_some() {
+                t.text_primary
+            } else {
+                t.text_muted
+            },
             t
         ),
         kpi_card(
             "Core Voltage",
             "mV".into(),
-            volt_mv.map(|v| v.to_string()).unwrap_or_else(|| "—".into()),
+            volt_mv
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "N/A".into()),
             volt_mv.map(|v| (v as f32) / 1200.0).unwrap_or(0.0),
             t.accent,
-            t.text_primary,
+            if volt_mv.is_some() {
+                t.text_primary
+            } else {
+                t.text_muted
+            },
             t
         ),
         kpi_4,
@@ -130,7 +146,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             let active = p.slot == app.config.active_profile_slot;
             let active_tag: Element<'a, Message> = if active {
                 container(text("Active").size(10).color(t.accent_text))
-                    .padding(Padding::from([1, 6]))
+                    .padding(Padding::from([2, 7]))
                     .style(move |_| container::Style {
                         background: Some(Background::Color(t.accent_soft)),
                         border: Border {
@@ -145,7 +161,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             };
             let accent_bar = container(text(""))
                 .width(Length::Fixed(3.0))
-                .height(Length::Fixed(18.0))
+                .height(Length::Fixed(24.0))
                 .style(move |_| container::Style {
                     background: Some(Background::Color(if active {
                         t.accent
@@ -158,30 +174,46 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     },
                     ..Default::default()
                 });
+            let spec_line = format!(
+                "{:+} MHz · {}% PL · {}% Fan",
+                p.core_clock_offset_mhz, p.power_limit_pct, p.fan_duty_pct
+            );
             button(
                 row![
                     accent_bar,
-                    text(format!("Slot {}", p.slot))
-                        .size(11)
-                        .font(MONO_FONT)
-                        .color(if active { t.accent_text } else { t.text_muted }),
-                    text(&p.name)
-                        .size(13)
-                        .wrapping(iced::widget::text::Wrapping::None)
-                        .color(if active {
-                            t.text_primary
-                        } else {
-                            t.text_secondary
-                        }),
-                    container(text("")).width(Length::Fill),
+                    column![
+                        row![
+                            text(format!("Slot {}", p.slot))
+                                .size(11)
+                                .font(MONO_FONT)
+                                .color(if active { t.accent_text } else { t.text_muted }),
+                            text(&p.name)
+                                .size(13)
+                                .wrapping(iced::widget::text::Wrapping::None)
+                                .color(if active {
+                                    t.text_primary
+                                } else {
+                                    t.text_secondary
+                                }),
+                        ]
+                        .spacing(7)
+                        .align_y(Alignment::Center),
+                        text(spec_line)
+                            .size(10.5)
+                            .font(MONO_FONT)
+                            .wrapping(iced::widget::text::Wrapping::None)
+                            .color(t.text_muted),
+                    ]
+                    .spacing(2)
+                    .width(Length::Fill),
                     active_tag,
                 ]
-                .spacing(8)
+                .spacing(9)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
             )
             .width(Length::Fill)
-            .padding(Padding::from([7, 10]))
+            .padding(Padding::from([10, 10]))
             .on_press(Message::SelectProfile(p.slot))
             .style(move |_, status| button::Style {
                 background: Some(Background::Color(if active {
@@ -192,8 +224,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     Color::TRANSPARENT
                 })),
                 border: Border {
-                    color: if active { t.accent } else { Color::TRANSPARENT },
-                    width: 1.0,
+                    color: Color::TRANSPARENT,
+                    width: 0.0,
                     radius: Radius::from(RADIUS_CONTROL),
                 },
                 text_color: t.text_primary,
@@ -220,8 +252,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill),
-            column(profile_rows).spacing(5).width(Length::Fill),
-            container(text("")).height(Length::Fill),
+            column(profile_rows).spacing(6).width(Length::Fill),
             divider(t),
             row![
                 column![
@@ -244,13 +275,12 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .align_y(Alignment::Center)
             .width(Length::Fill),
         ]
-        .spacing(10)
-        .width(Length::Fill)
-        .height(Length::Fill),
+        .spacing(12)
+        .width(Length::Fill),
         t,
     )
     .width(Length::FillPortion(4))
-    .height(Length::Fill);
+    .height(Length::Shrink);
 
     let active_p = app.config.active_profile().ok();
     let core_off = active_p.map(|p| p.core_clock_offset_mhz).unwrap_or(0);
@@ -327,31 +357,65 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .width(Length::Fill),
             ]
             .spacing(16),
-            column![
-                row![
-                    text("Core Voltage Offset").size(12).color(t.text_primary),
-                    container(text("")).width(Length::Fill),
-                    text(if ro {
-                        "Read-only adapter".into()
-                    } else if app.config.settings.voltage_unlocked {
-                        format!("{volt_off:+} mV")
-                    } else {
-                        "Locked (unlock in Settings › GPU & Safety)".into()
-                    })
-                    .size(11)
-                    .font(MONO_FONT)
-                    .color(t.text_muted),
-                ],
-                matte_slider_state(
-                    0..=100,
-                    volt_off,
-                    1,
-                    Message::VoltOffsetChanged,
-                    can_volt,
-                    t,
-                ),
+            row![
+                column![
+                    row![
+                        text("Core Voltage Offset").size(12).color(t.text_primary),
+                        container(text("")).width(Length::Fill),
+                        text(if app.config.settings.voltage_unlocked && !ro {
+                            format!("{volt_off:+} mV")
+                        } else {
+                            "Locked".into()
+                        })
+                        .size(12)
+                        .font(MONO_FONT)
+                        .color(t.text_muted),
+                    ],
+                    matte_slider_state(
+                        0..=100,
+                        volt_off,
+                        1,
+                        Message::VoltOffsetChanged,
+                        can_volt,
+                        t,
+                    ),
+                ]
+                .spacing(3)
+                .width(Length::Fill),
+                container(
+                    column![
+                        text("Voltage Control").size(11).color(t.text_muted),
+                        text(if ro {
+                            "Read-only adapter"
+                        } else if app.config.settings.voltage_unlocked {
+                            "Unlocked in Safety"
+                        } else {
+                            "Unlock in Settings › GPU & Safety"
+                        })
+                        .size(11.5)
+                        .font(MONO_FONT)
+                        .color(if can_volt {
+                            t.accent_text
+                        } else {
+                            t.text_secondary
+                        }),
+                    ]
+                    .spacing(3),
+                )
+                .width(Length::Fill)
+                .padding(Padding::from([6, 10]))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(t.bg_card_subtle)),
+                    border: Border {
+                        color: t.border_subtle,
+                        width: 1.0,
+                        radius: Radius::from(8.0),
+                    },
+                    ..Default::default()
+                }),
             ]
-            .spacing(3),
+            .spacing(16)
+            .align_y(Alignment::Center),
             divider(t),
             row![
                 section_kicker("Power & Thermal Limits", t),
@@ -370,10 +434,18 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 ]
                 .spacing(7)
                 .align_y(Alignment::Center),
+                container(text(""))
+                    .width(Length::Fixed(1.0))
+                    .height(Length::Fixed(18.0))
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(t.border_subtle)),
+                        ..Default::default()
+                    }),
+                text("Priority:").size(11.5).color(t.text_muted),
                 segmented_bar(
                     vec![
                         seg_btn_state(
-                            "Prioritize Power",
+                            "Power",
                             prio == LimitPriority::Power,
                             can_tune.then_some(Message::SetLimitPriority(LimitPriority::Power)),
                             t
@@ -435,52 +507,42 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             ]
             .spacing(16),
             divider(t),
-            row![
-                section_kicker("Fan & Framerate Limit", t),
-                container(text("")).width(Length::Fill),
-                segmented_bar(
-                    vec![
-                        seg_btn_state(
-                            "Auto",
-                            app.fan_mode_kind == 0,
-                            can_tune.then_some(Message::SetFanModeKind(0)),
-                            t
-                        ),
-                        seg_btn_state(
-                            "Curve",
-                            app.fan_mode_kind == 1,
-                            can_tune.then_some(Message::SetFanModeKind(1)),
-                            t
-                        ),
-                        seg_btn_state(
-                            "Manual",
-                            app.fan_mode_kind == 2,
-                            can_tune.then_some(Message::SetFanModeKind(2)),
-                            t
-                        ),
-                    ],
-                    t,
-                ),
-            ]
-            .align_y(Alignment::Center)
-            .width(Length::Fill),
+            section_kicker("Fan & Framerate Limit", t),
             row![
                 column![
                     row![
                         text("Fan Speed").size(12).color(t.text_primary),
                         container(text("")).width(Length::Fill),
-                        text(format!(
-                            "{fan_duty}% ({})",
-                            match app.fan_mode_kind {
-                                0 => "Auto",
-                                2 => "Manual",
-                                _ => "Curve",
-                            }
-                        ))
-                        .size(12)
-                        .font(MONO_FONT)
-                        .color(val_color),
-                    ],
+                        segmented_bar(
+                            vec![
+                                seg_btn_state(
+                                    "Auto",
+                                    app.fan_mode_kind == 0,
+                                    can_tune.then_some(Message::SetFanModeKind(0)),
+                                    t
+                                ),
+                                seg_btn_state(
+                                    "Curve",
+                                    app.fan_mode_kind == 1,
+                                    can_tune.then_some(Message::SetFanModeKind(1)),
+                                    t
+                                ),
+                                seg_btn_state(
+                                    "Manual",
+                                    app.fan_mode_kind == 2,
+                                    can_tune.then_some(Message::SetFanModeKind(2)),
+                                    t
+                                ),
+                            ],
+                            t,
+                        ),
+                        text(format!("{fan_duty}%"))
+                            .size(12)
+                            .font(MONO_FONT)
+                            .color(val_color),
+                    ]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
                     matte_slider_state(
                         0..=100,
                         fan_duty as i32,
@@ -508,7 +570,9 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         } else {
                             t.text_muted
                         }),
-                    ],
+                    ]
+                    .height(Length::Fixed(28.0))
+                    .align_y(Alignment::Center),
                     matte_slider_state(
                         0..=360,
                         fps_lim as i32,
@@ -549,34 +613,48 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .align_y(Alignment::Center)
             .width(Length::Fill),
         ]
-        .spacing(7)
-        .width(Length::Fill)
-        .height(Length::Fill),
+        .spacing(10)
+        .width(Length::Fill),
         t,
     )
-    .padding(Padding::from([12, 16]))
+    .padding(Padding::from([16, 18]))
     .width(Length::FillPortion(8))
-    .height(Length::Fill);
+    .height(Length::Shrink);
 
-    let mut root = column![header].spacing(10).width(Length::Fill);
+    let mut root = column![header].spacing(12).width(Length::Fill);
     if ro {
         root = root.push(
             container(
-                text(format!(
-                    "Read-only display adapter ({}) — live CPU & RAM telemetry active. Clock, voltage, and fan tuning requires NVIDIA NVAPI, AMD ADLX, or Intel IGCL.",
-                    app.gpu_name()
-                ))
-                .size(12)
-                .color(t.warn_text),
+                row![
+                    container(text(""))
+                        .width(Length::Fixed(3.0))
+                        .height(Length::Fixed(22.0))
+                        .style(move |_| container::Style {
+                            background: Some(Background::Color(t.warn_text)),
+                            border: Border {
+                                radius: Radius::from(2.0),
+                                ..Default::default()
+                            },
+                            ..Default::default()
+                        }),
+                    text(format!(
+                        "Read-only display adapter ({}) — live CPU & RAM telemetry active. Clock, voltage, and fan tuning requires NVIDIA NVAPI, AMD ADLX, or Intel IGCL.",
+                        app.gpu_name()
+                    ))
+                    .size(12)
+                    .color(t.warn_text),
+                ]
+                .spacing(10)
+                .align_y(Alignment::Center)
+                .width(Length::Fill),
             )
-            .padding(Padding::from([10, 14]))
+            .padding(Padding::from([9, 12]))
             .width(Length::Fill)
             .style(move |_| container::Style {
-                background: Some(Background::Color(Color::from_rgba(0.96, 0.62, 0.04, 0.08))),
+                background: Some(Background::Color(Color::from_rgba(0.96, 0.62, 0.04, 0.055))),
                 border: Border {
-                    color: Color::from_rgba(0.96, 0.62, 0.04, 0.30),
-                    width: 1.0,
                     radius: Radius::from(8.0),
+                    ..Default::default()
                 },
                 ..Default::default()
             }),
@@ -586,7 +664,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .push(
             row![profiles_card, tuning_card]
                 .spacing(16)
-                .height(Length::Fixed(396.0))
+                .align_y(Alignment::Start)
                 .width(Length::Fill),
         )
         .into()

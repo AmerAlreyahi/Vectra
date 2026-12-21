@@ -11,7 +11,9 @@ use iced::font::Weight;
 use iced::widget::{button, canvas, column, container, row, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
-use super::osd_scene::{SceneBackdrop, palette_colors};
+use super::osd_scene::{
+    FrametimePreviewCanvas, SceneBackdrop, palette_colors, preview_metric_values,
+};
 use crate::state::{AetherApp, InspectorTab, Message, OsdLayoutPreset, OsdScene};
 
 pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
@@ -44,13 +46,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .width(Length::Fill);
 
     // Live Preview
-    let (pal_name, grp_col, val_col, fps_col, bg_col) = palette_colors(app.config.osd.palette);
-    let _ = pal_name;
+    let (_pal_name, grp_col, val_col, fps_col, bg_col) = palette_colors(app.config.osd.palette);
     let scene_canvas = canvas(SceneBackdrop {
         bright: app.osd_scene == OsdScene::Bright,
+        position: app.config.osd.position,
     })
     .width(Length::Fill)
-    .height(Length::Fixed(124.0));
+    .height(Length::Fixed(128.0));
     let pos_label = match app.config.osd.position {
         OsdPosition::TopRight => "Top Right",
         OsdPosition::BottomLeft => "Bottom Left",
@@ -59,126 +61,125 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     };
     let pos_options = ["Top Left", "Top Right", "Bottom Left", "Bottom Right"];
 
-    let gpu = app.snapshot.gpus.first();
-    let temp = gpu.map(|g| g.temperature_c).filter(|&v| v > 0.0);
-    let util = gpu.map(|g| g.utilization_pct).filter(|&v| v > 0.0);
-    let clk = gpu.map(|g| g.core_clock_mhz).filter(|&v| v > 0);
-    let pwr = gpu.map(|g| g.power_watts).filter(|&v| v > 0.0);
-    let vram = gpu.map(|g| g.vram_used_mb).filter(|&v| v > 0);
-    let cpu_t = app.snapshot.cpu.package_temp_c;
-    let cpu_util = app.snapshot.cpu.utilization_pct;
-    let ram_used = app.snapshot.cpu.ram_used_gb;
-    let fps = (app.snapshot.frames.fps > 0.0).then_some(app.snapshot.frames.fps);
-    let ft_ms =
-        (app.snapshot.frames.frametime_ms > 0.0).then_some(app.snapshot.frames.frametime_ms);
-
-    let fmt_opt = |opt: Option<String>| opt.unwrap_or_else(|| "—".into());
-    let gpu_line = format!(
-        "{}   {}   {}   {}",
-        fmt_opt(temp.map(|v| format!("{v:.0} °C"))),
-        fmt_opt(util.map(|v| format!("{v:.0}%"))),
-        fmt_opt(clk.map(|v| format!("{v} MHz"))),
-        fmt_opt(pwr.map(|v| format!("{v:.0} W"))),
-    );
-    let vram_line = fmt_opt(vram.map(|v| format!("{v} MB")));
-    let cpu_line = if let Some(ct) = cpu_t {
-        format!("{ct:.0} °C   {cpu_util:.0}%")
-    } else if ram_used > 0.0 {
-        format!("{cpu_util:.0}%   {ram_used:.1} GB RAM")
-    } else {
-        format!("{cpu_util:.0}%")
-    };
-    let fps_line = fmt_opt(fps.map(|v| format!("{v:.0} FPS")));
-    let perf_line = match (fps, ft_ms) {
-        (Some(f), Some(ms)) => format!("{f:.0} FPS   {ms:.1} ms"),
-        (Some(f), None) => format!("{f:.0} FPS"),
-        _ => "—".into(),
-    };
+    let pm = preview_metric_values(&app.snapshot);
+    let fs = (app.config.osd.font_size as f32).clamp(10.0, 20.0);
 
     let osd_box_content: Element<'a, Message> = match app.osd_layout {
-        OsdLayoutPreset::FpsOnly => text(fps_line)
-            .size(16)
-            .font(MONO_FONT)
-            .color(fps_col)
-            .into(),
+        OsdLayoutPreset::FpsOnly => row![
+            text(pm.fps_num.clone())
+                .size(fs + 6.0)
+                .font(MONO_FONT)
+                .color(fps_col),
+            text("FPS")
+                .size((fs - 1.0).max(9.5))
+                .font(MONO_FONT)
+                .color(grp_col),
+        ]
+        .spacing(6)
+        .align_y(Alignment::End)
+        .into(),
         OsdLayoutPreset::TopBar => row![
-            text("GPU0").size(12).font(MONO_FONT).color(grp_col),
-            text(gpu_line).size(12).font(MONO_FONT).color(val_col),
-            text("MEM").size(12).font(MONO_FONT).color(grp_col),
-            text(vram_line).size(12).font(MONO_FONT).color(val_col),
-            text("CPU").size(12).font(MONO_FONT).color(grp_col),
-            text(cpu_line).size(12).font(MONO_FONT).color(val_col),
-            text(fps_line).size(12).font(MONO_FONT).color(fps_col),
+            text("GPU0").size(fs).font(MONO_FONT).color(grp_col),
+            text(pm.gpu_line.clone())
+                .size(fs)
+                .font(MONO_FONT)
+                .color(val_col),
+            text("MEM").size(fs).font(MONO_FONT).color(grp_col),
+            text(pm.vram_line.clone())
+                .size(fs)
+                .font(MONO_FONT)
+                .color(val_col),
+            text("CPU").size(fs).font(MONO_FONT).color(grp_col),
+            text(pm.cpu_line.clone())
+                .size(fs)
+                .font(MONO_FONT)
+                .color(val_col),
+            text(format!("{} FPS", pm.fps_num))
+                .size(fs)
+                .font(MONO_FONT)
+                .color(fps_col),
         ]
         .spacing(12)
         .into(),
-        OsdLayoutPreset::BenchGraph => {
-            let bars: Vec<Element<'a, Message>> = [14, 10, 12, 18, 9, 11, 15, 10, 13, 12, 9, 11]
-                .into_iter()
-                .map(|h| {
-                    container(text(""))
-                        .width(Length::Fixed(6.0))
-                        .height(Length::Fixed(h as f32))
-                        .style(move |_| container::Style {
-                            background: Some(Background::Color(fps_col)),
-                            border: Border {
-                                radius: Radius::from(2.0),
-                                ..Default::default()
-                            },
-                            ..Default::default()
-                        })
-                        .into()
-                })
-                .collect();
-            column![
-                row![
-                    container(text("GPU0").size(12).font(MONO_FONT).color(grp_col))
-                        .width(Length::Fixed(52.0)),
-                    text(gpu_line.clone())
-                        .size(12)
-                        .font(MONO_FONT)
-                        .color(val_col),
-                ]
-                .spacing(8),
-                row![
-                    container(text("FPS").size(12).font(MONO_FONT).color(grp_col))
-                        .width(Length::Fixed(52.0)),
-                    text(perf_line.clone())
-                        .size(12)
-                        .font(MONO_FONT)
-                        .color(fps_col),
-                ]
-                .spacing(8),
-                row(bars).spacing(3).align_y(Alignment::End),
+        OsdLayoutPreset::BenchGraph => column![
+            row![
+                container(text("GPU0").size(fs).font(MONO_FONT).color(grp_col))
+                    .width(Length::Fixed(52.0)),
+                text(pm.gpu_line.clone())
+                    .size(fs)
+                    .font(MONO_FONT)
+                    .color(val_col),
             ]
-            .spacing(4)
-            .into()
-        }
-        _ => column(
-            app.config
-                .osd
-                .groups
-                .iter()
-                .map(|g| {
-                    let (vals, col) = match g.id.as_str() {
-                        "gpu0" => (gpu_line.clone(), val_col),
-                        "vram" => (vram_line.clone(), val_col),
-                        "cpu" => (cpu_line.clone(), val_col),
-                        "perf" => (perf_line.clone(), fps_col),
-                        _ => (format!("{} metrics", g.metrics.len()), val_col),
-                    };
+            .spacing(8),
+            row![
+                container(text("FPS").size(fs).font(MONO_FONT).color(grp_col))
+                    .width(Length::Fixed(52.0)),
+                text(pm.perf_line.clone())
+                    .size(fs)
+                    .font(MONO_FONT)
+                    .color(fps_col),
+            ]
+            .spacing(8),
+            row![
+                canvas(FrametimePreviewCanvas {
+                    line_color: fps_col,
+                })
+                .width(Length::Fixed(148.0))
+                .height(Length::Fixed(28.0)),
+                text(pm.ft_ms_label.clone())
+                    .size((fs - 1.0).max(9.5))
+                    .font(MONO_FONT)
+                    .color(grp_col),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        ]
+        .spacing(5)
+        .into(),
+        _ => {
+            let mut preview_rows: Vec<Element<'a, Message>> = Vec::new();
+            for (idx, g) in app.config.osd.groups.iter().enumerate() {
+                let (vals, col) = match g.id.as_str() {
+                    "gpu0" => (pm.gpu_line.clone(), val_col),
+                    "vram" => (pm.vram_line.clone(), val_col),
+                    "cpu" => (pm.cpu_line.clone(), val_col),
+                    "perf" => (pm.perf_line.clone(), fps_col),
+                    _ => (format!("{} metrics", g.metrics.len()), val_col),
+                };
+                preview_rows.push(
                     row![
-                        container(text(&g.label).size(12).font(MONO_FONT).color(grp_col))
+                        container(text(&g.label).size(fs).font(MONO_FONT).color(grp_col))
                             .width(Length::Fixed(52.0)),
-                        text(vals).size(12).font(MONO_FONT).color(col),
+                        text(vals).size(fs).font(MONO_FONT).color(col),
                     ]
                     .spacing(8)
-                    .into()
-                })
-                .collect::<Vec<Element<'a, Message>>>(),
-        )
-        .spacing(4)
-        .into(),
+                    .into(),
+                );
+                if g.divider_after && idx + 1 < app.config.osd.groups.len() {
+                    let div_col =
+                        if !app.config.osd.show_background && app.osd_scene == OsdScene::Bright {
+                            Color::from_rgba(0.08, 0.12, 0.18, 0.24)
+                        } else {
+                            Color::from_rgba(1.0, 1.0, 1.0, 0.24)
+                        };
+                    preview_rows.push(
+                        container(text(""))
+                            .width(Length::Fill)
+                            .height(Length::Fixed(1.0))
+                            .style(move |_| container::Style {
+                                background: Some(Background::Color(div_col)),
+                                ..Default::default()
+                            })
+                            .into(),
+                    );
+                }
+            }
+            let compact_w = (fs / 12.0) * 296.0;
+            column(preview_rows)
+                .spacing(4)
+                .width(Length::Fixed(compact_w))
+                .into()
+        }
     };
 
     let osd_opacity = (app.config.osd.opacity_pct as f32) / 100.0;
@@ -186,6 +187,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         a: osd_opacity,
         ..bg_col
     };
+    let show_shadow = app.config.osd.show_shadow;
     let osd_box = container(osd_box_content)
         .padding(app.config.osd.padding_px as u16)
         .style(move |_| container::Style {
@@ -203,6 +205,15 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 },
                 radius: Radius::from(app.config.osd.border_radius_px as f32),
             },
+            shadow: if show_shadow {
+                iced::Shadow {
+                    color: Color::from_rgba(0.0, 0.0, 0.0, 0.30),
+                    offset: iced::Vector::new(0.0, 2.0),
+                    blur_radius: 0.0,
+                }
+            } else {
+                iced::Shadow::default()
+            },
             ..Default::default()
         });
 
@@ -217,13 +228,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         scene_canvas,
         container(osd_box)
             .width(Length::Fill)
-            .height(Length::Fixed(124.0))
-            .padding(12)
+            .height(Length::Fixed(128.0))
+            .padding(14)
             .align_x(align_x)
             .align_y(align_y),
     ])
     .width(Length::Fill)
-    .height(Length::Fixed(124.0))
+    .height(Length::Fixed(128.0))
     .clip(true)
     .style(move |_| container::Style {
         border: Border {
@@ -234,38 +245,64 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         ..Default::default()
     });
 
+    let theme_pill = |pal: OsdPaletteId| -> Element<'a, Message> {
+        let (name, swatch, _, _, _) = palette_colors(pal);
+        let active = app.config.osd.palette == pal;
+        button(
+            row![
+                container(text(""))
+                    .width(Length::Fixed(7.0))
+                    .height(Length::Fixed(7.0))
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(swatch)),
+                        border: Border {
+                            radius: Radius::from(RADIUS_PILL),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }),
+                text(name).size(12).color(if active {
+                    t.accent_text
+                } else {
+                    t.text_secondary
+                }),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .padding(Padding::from([5, 11]))
+        .on_press(Message::SetOsdPalette(pal))
+        .style(move |_, status| button::Style {
+            background: Some(Background::Color(if active {
+                t.accent_soft
+            } else if matches!(status, button::Status::Hovered) {
+                t.bg_hover
+            } else {
+                Color::TRANSPARENT
+            })),
+            border: Border {
+                color: if active { t.accent } else { t.border_subtle },
+                width: 1.0,
+                radius: Radius::from(RADIUS_PILL),
+            },
+            text_color: if active {
+                t.accent_text
+            } else {
+                t.text_secondary
+            },
+            ..Default::default()
+        })
+        .into()
+    };
+
+    let sample_suffix = if pm.using_sample { " · sample" } else { "" };
     let palette_strip = row![
         text("OSD Theme:").size(12).color(t.text_muted),
-        pill_tab(
-            "Aether",
-            app.config.osd.palette == OsdPaletteId::Aether,
-            Message::SetOsdPalette(OsdPaletteId::Aether),
-            t
-        ),
-        pill_tab(
-            "Classic RTSS",
-            app.config.osd.palette == OsdPaletteId::ClassicRtss,
-            Message::SetOsdPalette(OsdPaletteId::ClassicRtss),
-            t
-        ),
-        pill_tab(
-            "Monochrome",
-            app.config.osd.palette == OsdPaletteId::Monochrome,
-            Message::SetOsdPalette(OsdPaletteId::Monochrome),
-            t
-        ),
-        pill_tab(
-            "Tactical",
-            app.config.osd.palette == OsdPaletteId::Tactical,
-            Message::SetOsdPalette(OsdPaletteId::Tactical),
-            t
-        ),
-        pill_tab(
-            "Amber Pro",
-            app.config.osd.palette == OsdPaletteId::AmberPro,
-            Message::SetOsdPalette(OsdPaletteId::AmberPro),
-            t
-        ),
+        theme_pill(OsdPaletteId::Aether),
+        theme_pill(OsdPaletteId::ClassicRtss),
+        theme_pill(OsdPaletteId::Monochrome),
+        theme_pill(OsdPaletteId::Tactical),
+        theme_pill(OsdPaletteId::AmberPro),
         container(text("")).width(Length::Fill),
         text(match app.config.osd.position {
             OsdPosition::Custom { x, y } => format!("{x}, {y} px"),
@@ -277,10 +314,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .size(12)
         .font(MONO_FONT)
         .color(t.text_muted),
-        text(format!("·  {} active", app.active_sensor_count()))
-            .size(12)
-            .font(MONO_FONT)
-            .color(t.text_secondary),
+        text(format!(
+            "·  {} active{sample_suffix}",
+            app.active_sensor_count()
+        ))
+        .size(12)
+        .font(MONO_FONT)
+        .color(t.text_secondary),
     ]
     .spacing(6)
     .align_y(Alignment::Center)
@@ -329,13 +369,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 segmented_bar(
                     vec![
                         seg_btn(
-                            "Dark Scene",
+                            "Dark",
                             app.osd_scene == OsdScene::Dark,
                             Message::SetOsdScene(OsdScene::Dark),
                             t
                         ),
                         seg_btn(
-                            "Bright Scene",
+                            "Bright",
                             app.osd_scene == OsdScene::Bright,
                             Message::SetOsdScene(OsdScene::Bright),
                             t
@@ -401,10 +441,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     button(
                         row![
                             icon(arrow_icon, 13.0).color(t.text_muted),
-                            text(cat_title).size(12).color(t.text_primary),
+                            text(cat_title)
+                                .size(12)
+                                .wrapping(iced::widget::text::Wrapping::None)
+                                .color(t.text_primary),
                             container(text("")).width(Length::Fill),
                             text(format!("{} sensors", items.len()))
                                 .size(11)
+                                .wrapping(iced::widget::text::Wrapping::None)
                                 .color(t.text_muted),
                         ]
                         .spacing(8)
@@ -459,6 +503,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                     } else {
                                         t.text_secondary
                                     }),
+                                    container(text("")).width(Length::Fill),
                                     text(if s.cat_id == "gpu0" || s.cat_id == "vram" {
                                         app.gpu_source_label()
                                     } else {
@@ -466,6 +511,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                     })
                                     .size(10)
                                     .font(MONO_FONT)
+                                    .wrapping(iced::widget::text::Wrapping::None)
                                     .color(t.text_muted),
                                 ]
                                 .spacing(8)
@@ -707,19 +753,6 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .enumerate()
                 .map(|(i, g)| {
                     let count = g.metrics.len();
-                    let label_pill =
-                        container(text(&g.label).size(11).font(MONO_FONT).color(t.accent_text))
-                            .padding(Padding::from([3, 8]))
-                            .style(move |_| container::Style {
-                                background: Some(Background::Color(t.bg_input)),
-                                border: Border {
-                                    color: t.border_card,
-                                    width: 1.0,
-                                    radius: Radius::from(6.0),
-                                },
-                                ..Default::default()
-                            });
-
                     let chips: Vec<Element<'a, Message>> = g
                         .metrics
                         .iter()
@@ -777,7 +810,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         column![
                             row![
                                 icon(Icon::Grip, 13.0).color(t.text_muted),
-                                label_pill,
+                                text(&g.label).size(12).font(MONO_FONT).color(t.accent_text),
                                 text(format!("{count}"))
                                     .size(11)
                                     .font(MONO_FONT)
@@ -789,63 +822,27 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                     Message::ToggleOsdGroupDivider(i),
                                     t,
                                 ),
-                                button(icon(Icon::ChevronUp, 11.0).color(t.text_secondary))
-                                    .padding(Padding::from([3, 5]))
-                                    .on_press(Message::MoveOsdGroupDelta(i, -1))
-                                    .style(move |_, status| button::Style {
-                                        background: Some(Background::Color(
-                                            if matches!(status, button::Status::Hovered) {
-                                                t.bg_hover
-                                            } else {
-                                                t.bg_input
-                                            }
-                                        )),
-                                        border: Border {
-                                            color: t.border_input,
-                                            width: 1.0,
-                                            radius: Radius::from(6.0)
-                                        },
-                                        ..Default::default()
-                                    }),
-                                button(icon(Icon::ChevronDown, 11.0).color(t.text_secondary))
-                                    .padding(Padding::from([3, 5]))
-                                    .on_press(Message::MoveOsdGroupDelta(i, 1))
-                                    .style(move |_, status| button::Style {
-                                        background: Some(Background::Color(
-                                            if matches!(status, button::Status::Hovered) {
-                                                t.bg_hover
-                                            } else {
-                                                t.bg_input
-                                            }
-                                        )),
-                                        border: Border {
-                                            color: t.border_input,
-                                            width: 1.0,
-                                            radius: Radius::from(6.0)
-                                        },
-                                        ..Default::default()
-                                    }),
                             ]
-                            .spacing(4)
+                            .spacing(6)
                             .align_y(Alignment::Center)
                             .width(Length::Fill),
                             iced::widget::Row::with_children(chips).spacing(6).wrap(),
                         ]
-                        .spacing(7)
+                        .spacing(5)
                         .width(Length::Fill),
                         t,
                     )
-                    .padding(Padding::from([10, 12]))
+                    .padding(Padding::from([6, 12]))
                     .width(Length::Fill)
                     .into()
                 })
                 .collect();
 
             column![
-                text("Drag row headers or use arrows to reorder OSD rows.")
+                text("Drag group headers to reorder HUD rows.")
                     .size(11)
                     .color(t.text_muted),
-                DragReorderList::new(row_items, 8.0, t, Message::ReorderOsdGroup),
+                DragReorderList::new(row_items, 5.0, t, Message::ReorderOsdGroup),
             ]
             .spacing(10)
             .width(Length::Fill)
@@ -962,10 +959,11 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         preview_card,
         row![sensor_card, inspector_card]
             .spacing(16)
-            .height(Length::Fixed(380.0))
+            .height(Length::Fill)
             .width(Length::Fill),
     ]
     .spacing(14)
     .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }

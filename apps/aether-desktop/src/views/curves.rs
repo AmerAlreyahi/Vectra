@@ -1,22 +1,23 @@
 //! Curves view: interactive iced `canvas::Program` for V/F and Fan curves.
 
 use aether_ui_kit::{
-    MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary_state, btn_secondary, card, inter_weight,
-    pill_tab, seg_btn, segmented_bar, subtle_card,
+    MONO_FONT, PaletteTokens, RADIUS_CONTROL, btn_primary_state, btn_secondary, card, divider,
+    inter_weight, seg_btn, segmented_bar,
 };
+use iced::border::Radius;
 use iced::font::Weight;
-use iced::widget::canvas::{self, Action, Canvas, Event, Geometry, Path, Stroke};
+use iced::widget::canvas::{self, Action, Canvas, Event, Geometry, LineDash, Path, Stroke};
 use iced::widget::{column, container, row, text};
 use iced::{
     Alignment, Background, Border, Color, Element, Length, Padding, Point, Rectangle, Renderer,
-    keyboard, mouse,
+    Size, keyboard, mouse,
 };
 
 use crate::state::{AetherApp, CurveDrawMode, CurveTab, Message};
 
-const PAD_L: f32 = 62.0;
-const PAD_R: f32 = 22.0;
-const PAD_T: f32 = 20.0;
+const PAD_L: f32 = 72.0;
+const PAD_R: f32 = 24.0;
+const PAD_T: f32 = 26.0;
 const PAD_B: f32 = 44.0;
 
 #[derive(Debug, Default)]
@@ -80,6 +81,87 @@ pub(crate) fn is_inside_plot(local: Point, bounds: Rectangle) -> bool {
 pub(crate) fn cursor_y_to_normalized(cursor_y: f32, bounds: Rectangle) -> f32 {
     let plot_h = (bounds.height - PAD_T - PAD_B).max(10.0);
     (1.0 - ((cursor_y - PAD_T) / plot_h)).clamp(0.0, 1.0)
+}
+
+/// Pure stock reference curve generator drawn as a dashed baseline behind the active curve.
+pub(crate) fn stock_reference_points(tab: CurveTab, count: usize) -> Vec<(f32, f32)> {
+    match tab {
+        CurveTab::Vf => {
+            let n = count.max(2);
+            (0..n)
+                .map(|i| {
+                    let x = (i as f32) / ((n - 1) as f32);
+                    let y = (0.18 + 0.66 * x.powf(0.82)).clamp(0.0, 1.0);
+                    (x, y)
+                })
+                .collect()
+        }
+        CurveTab::Fan => vec![
+            (0.125, 0.25),
+            (0.375, 0.40),
+            (0.5625, 0.60),
+            (0.75, 0.85),
+            (0.875, 1.0),
+        ],
+    }
+}
+
+/// Detect the first index where a trailing flat V/F voltage ceiling plateau begins.
+fn detect_plateau_pivot(points: &[(f32, f32)]) -> Option<usize> {
+    if points.len() < 3 {
+        return None;
+    }
+    let last_y = points[points.len() - 1].1;
+    let mut start = points.len() - 1;
+    while start > 0 && (points[start - 1].1 - last_y).abs() < 0.004 {
+        start -= 1;
+    }
+    (points.len() - start >= 2 && start > 0).then_some(start)
+}
+
+/// Build a smooth monotone path that keeps flat plateau segments razor-straight.
+fn build_curve_path(mapped: &[Point]) -> Path {
+    Path::new(|b| {
+        if mapped.is_empty() {
+            return;
+        }
+        b.move_to(mapped[0]);
+        if mapped.len() == 2 {
+            b.line_to(mapped[1]);
+            return;
+        }
+        let n = mapped.len();
+        let mut secants = Vec::with_capacity(n - 1);
+        for i in 0..(n - 1) {
+            let dx = (mapped[i + 1].x - mapped[i].x).max(0.001);
+            secants.push((mapped[i + 1].y - mapped[i].y) / dx);
+        }
+        let mut tangents = vec![0.0_f32; n];
+        tangents[0] = secants[0];
+        tangents[n - 1] = secants[n - 2];
+        for i in 1..(n - 1) {
+            let s0 = secants[i - 1];
+            let s1 = secants[i];
+            if s0 * s1 <= 0.0 {
+                tangents[i] = 0.0;
+            } else {
+                tangents[i] = (s0 + s1) * 0.5;
+            }
+        }
+        for i in 0..(n - 1) {
+            let p0 = mapped[i];
+            let p1 = mapped[i + 1];
+            let next_is_flat = i + 2 < n && (mapped[i + 2].y - p1.y).abs() < 0.75;
+            if (p1.y - p0.y).abs() < 0.75 || next_is_flat {
+                b.line_to(p1);
+            } else {
+                let dx = p1.x - p0.x;
+                let cp1 = Point::new(p0.x + dx * 0.42, p0.y + tangents[i] * dx * 0.42);
+                let cp2 = Point::new(p1.x - dx * 0.42, p1.y - tangents[i + 1] * dx * 0.42);
+                b.bezier_curve_to(cp1, cp2, p1);
+            }
+        }
+    })
 }
 
 struct CurveCanvasProgram {
@@ -210,13 +292,16 @@ impl canvas::Program<Message> for CurveCanvasProgram {
         let plot_h = (bounds.height - PAD_T - PAD_B).max(10.0);
 
         frame.fill(
-            &Path::rounded_rectangle(
-                Point::ORIGIN,
-                bounds.size(),
-                iced::border::Radius::from(RADIUS_CONTROL),
-            ),
+            &Path::rounded_rectangle(Point::ORIGIN, bounds.size(), Radius::from(RADIUS_CONTROL)),
             self.tokens.bg_input,
         );
+
+        let grid_stroke = Stroke::default()
+            .with_color(self.tokens.border_subtle)
+            .with_width(1.0);
+        let tick_stroke = Stroke::default()
+            .with_color(self.tokens.border_input)
+            .with_width(1.0);
 
         for i in 0..=5 {
             let frac = (i as f32) / 5.0;
@@ -224,20 +309,34 @@ impl canvas::Program<Message> for CurveCanvasProgram {
             let x = PAD_L + plot_w * frac;
             frame.stroke(
                 &Path::line(Point::new(PAD_L, y), Point::new(PAD_L + plot_w, y)),
-                Stroke::default()
-                    .with_color(self.tokens.border_subtle)
-                    .with_width(1.0),
+                grid_stroke,
             );
             frame.stroke(
                 &Path::line(Point::new(x, PAD_T), Point::new(x, PAD_T + plot_h)),
-                Stroke::default()
-                    .with_color(self.tokens.border_subtle)
-                    .with_width(1.0),
+                grid_stroke,
+            );
+            // 4 px outer axis tick marks
+            frame.stroke(
+                &Path::line(Point::new(PAD_L - 4.0, y), Point::new(PAD_L, y)),
+                tick_stroke,
+            );
+            frame.stroke(
+                &Path::line(
+                    Point::new(x, PAD_T + plot_h),
+                    Point::new(x, PAD_T + plot_h + 4.0),
+                ),
+                tick_stroke,
             );
 
-            // Y-axis tick labels (right-aligned snug to plot edge)
             let y_val = match self.tab {
-                CurveTab::Vf => format!("{}", (2200.0 - frac * 1200.0).round() as i32),
+                CurveTab::Vf => {
+                    let v = (2200.0 - frac * 1200.0).round() as i32;
+                    if i == 0 {
+                        format!("{v} MHz")
+                    } else {
+                        v.to_string()
+                    }
+                }
                 CurveTab::Fan => format!("{}%", (100.0 - frac * 100.0).round() as i32),
             };
             frame.fill_text(canvas::Text {
@@ -251,14 +350,20 @@ impl canvas::Program<Message> for CurveCanvasProgram {
                 ..Default::default()
             });
 
-            // X-axis tick labels (centered cleanly under each gridline)
             let x_val = match self.tab {
-                CurveTab::Vf => format!("{}", (700.0 + frac * 500.0).round() as i32),
-                CurveTab::Fan => format!("{}°", (20.0 + frac * 80.0).round() as i32),
+                CurveTab::Vf => {
+                    let v = (700.0 + frac * 500.0).round() as i32;
+                    if i == 5 {
+                        format!("{v} mV")
+                    } else {
+                        v.to_string()
+                    }
+                }
+                CurveTab::Fan => format!("{} °C", (20.0 + frac * 80.0).round() as i32),
             };
             frame.fill_text(canvas::Text {
                 content: x_val,
-                position: Point::new(x, PAD_T + plot_h + 14.0),
+                position: Point::new(x, PAD_T + plot_h + 15.0),
                 color: self.tokens.text_muted,
                 size: 10.5.into(),
                 font: MONO_FONT,
@@ -268,28 +373,96 @@ impl canvas::Program<Message> for CurveCanvasProgram {
             });
         }
 
+        // Crisp stroked plot border
+        frame.stroke(
+            &Path::rectangle(Point::new(PAD_L, PAD_T), Size::new(plot_w, plot_h)),
+            tick_stroke,
+        );
+
         let line_color = match self.tab {
             CurveTab::Vf => self.tokens.accent,
             CurveTab::Fan => self.tokens.success_dot,
         };
         let fill_color = Color {
-            a: 0.11,
+            a: 0.10,
             ..line_color
         };
 
-        if self.points.len() >= 2 {
-            let mapped: Vec<Point> = self
-                .points
-                .iter()
-                .map(|&(nx, ny)| {
-                    Point::new(
-                        PAD_L + nx.clamp(0.0, 1.0) * plot_w,
-                        PAD_T + (1.0 - ny.clamp(0.0, 1.0)) * plot_h,
-                    )
-                })
-                .collect();
+        // Top-left legend (Active solid / Stock dashed)
+        let leg_y = PAD_T - 12.0;
+        frame.stroke(
+            &Path::line(Point::new(PAD_L, leg_y), Point::new(PAD_L + 16.0, leg_y)),
+            Stroke::default().with_color(line_color).with_width(2.0),
+        );
+        frame.fill_text(canvas::Text {
+            content: "Active".into(),
+            position: Point::new(PAD_L + 21.0, leg_y),
+            color: self.tokens.text_secondary,
+            size: 10.0.into(),
+            font: MONO_FONT,
+            align_y: iced::alignment::Vertical::Center,
+            ..Default::default()
+        });
+        let stock_col = Color {
+            a: 0.50,
+            ..self.tokens.text_muted
+        };
+        frame.stroke(
+            &Path::line(
+                Point::new(PAD_L + 72.0, leg_y),
+                Point::new(PAD_L + 88.0, leg_y),
+            ),
+            Stroke {
+                line_dash: LineDash {
+                    segments: &[4.0, 3.0],
+                    offset: 0,
+                },
+                ..Stroke::default().with_color(stock_col).with_width(1.5)
+            },
+        );
+        frame.fill_text(canvas::Text {
+            content: "Stock".into(),
+            position: Point::new(PAD_L + 93.0, leg_y),
+            color: self.tokens.text_muted,
+            size: 10.0.into(),
+            font: MONO_FONT,
+            align_y: iced::alignment::Vertical::Center,
+            ..Default::default()
+        });
 
-            // Subtle translucent area fill under curve
+        let to_pt = |&(nx, ny): &(f32, f32)| -> Point {
+            Point::new(
+                PAD_L + nx.clamp(0.0, 1.0) * plot_w,
+                PAD_T + (1.0 - ny.clamp(0.0, 1.0)) * plot_h,
+            )
+        };
+
+        // Ghost dashed Stock reference curve
+        let stock_pts: Vec<Point> = stock_reference_points(self.tab, self.points.len())
+            .iter()
+            .map(to_pt)
+            .collect();
+        if stock_pts.len() >= 2 {
+            frame.stroke(
+                &build_curve_path(&stock_pts),
+                Stroke {
+                    line_dash: LineDash {
+                        segments: &[5.0, 4.0],
+                        offset: 0,
+                    },
+                    ..Stroke::default().with_color(stock_col).with_width(1.4)
+                },
+            );
+        }
+
+        let hovered_idx = cursor
+            .position_in(bounds)
+            .and_then(|pos| hit_test_node(pos, bounds, &self.points, 22.0));
+
+        if self.points.len() >= 2 {
+            let mapped: Vec<Point> = self.points.iter().map(to_pt).collect();
+
+            // Subtle translucent area fill under smooth curve
             let baseline_y = PAD_T + plot_h;
             let area = Path::new(|b| {
                 b.move_to(Point::new(mapped[0].x, baseline_y));
@@ -301,51 +474,100 @@ impl canvas::Program<Message> for CurveCanvasProgram {
             });
             frame.fill(&area, fill_color);
 
-            let path = Path::new(|b| {
-                b.move_to(mapped[0]);
-                for &pt in &mapped[1..] {
-                    b.line_to(pt);
-                }
-            });
             frame.stroke(
-                &path,
-                Stroke::default().with_color(line_color).with_width(2.5),
+                &build_curve_path(&mapped),
+                Stroke::default()
+                    .with_color(line_color)
+                    .with_width(2.2)
+                    .with_line_join(canvas::LineJoin::Round),
             );
 
+            // Inline ceiling-pivot callout pill when a flat V/F plateau exists
+            if self.tab == CurveTab::Vf
+                && let Some(pivot_i) = detect_plateau_pivot(&self.points)
+            {
+                let (nx, ny) = self.points[pivot_i];
+                let mv = (700.0 + nx * 500.0).round() as i32;
+                let mhz = (1000.0 + ny * 1200.0).round() as i32;
+                let p = mapped[pivot_i];
+                let pill_w = 138.0;
+                let pill_h = 19.0;
+                let px = (p.x - pill_w * 0.5).clamp(PAD_L + 4.0, PAD_L + plot_w - pill_w - 4.0);
+                let py = (p.y - pill_h - 12.0).max(PAD_T + 4.0);
+                frame.fill(
+                    &Path::rounded_rectangle(
+                        Point::new(px, py),
+                        Size::new(pill_w, pill_h),
+                        Radius::from(9.5),
+                    ),
+                    self.tokens.bg_card,
+                );
+                frame.stroke(
+                    &Path::rounded_rectangle(
+                        Point::new(px, py),
+                        Size::new(pill_w, pill_h),
+                        Radius::from(9.5),
+                    ),
+                    Stroke::default()
+                        .with_color(Color {
+                            a: 0.45,
+                            ..self.tokens.accent
+                        })
+                        .with_width(1.0),
+                );
+                frame.fill_text(canvas::Text {
+                    content: format!("{mv} mV · {mhz} MHz"),
+                    position: Point::new(px + pill_w * 0.5, py + pill_h * 0.5),
+                    color: self.tokens.accent_text,
+                    size: 9.5.into(),
+                    font: MONO_FONT,
+                    align_x: iced::widget::text::Alignment::Center,
+                    align_y: iced::alignment::Vertical::Center,
+                    ..Default::default()
+                });
+            }
+
+            // Crisp 4 px filled nodes with 1.5 px background cutout ring + hover halo
             for (i, &pt) in mapped.iter().enumerate() {
                 let is_target = self.tab == CurveTab::Vf
                     && matches!(self.draw_mode, CurveDrawMode::Assist)
                     && i == 4;
-                let radius = if state.dragging_idx == Some(i) {
-                    8.0
-                } else if is_target {
-                    7.0
-                } else {
-                    5.5
-                };
-                let stroke_col = if is_target {
+                let is_hot = state.dragging_idx == Some(i) || hovered_idx == Some(i);
+                let node_col = if is_target {
                     self.tokens.success_dot
                 } else {
                     line_color
                 };
-                frame.fill(&Path::circle(pt, radius), self.tokens.bg_card);
-                frame.stroke(
-                    &Path::circle(pt, radius),
-                    Stroke::default().with_color(stroke_col).with_width(2.2),
-                );
+                if is_hot {
+                    frame.fill(
+                        &Path::circle(pt, 10.0),
+                        Color {
+                            a: 0.22,
+                            ..node_col
+                        },
+                    );
+                }
+                frame.fill(&Path::circle(pt, 5.5), self.tokens.bg_input);
+                frame.fill(&Path::circle(pt, 4.0), node_col);
             }
         }
 
-        // Hover / drag crosshair + live coordinate readout (only when cursor is inside the plot)
+        // Dashed crosshair + rounded readout badge (only when cursor is inside the plot)
         if let Some(local) = cursor.position_in(bounds)
             && is_inside_plot(local, bounds)
         {
-            let cross = Stroke::default()
-                .with_color(Color {
-                    a: 0.25,
-                    ..self.tokens.text_secondary
-                })
-                .with_width(1.0);
+            let cross = Stroke {
+                line_dash: LineDash {
+                    segments: &[3.0, 3.0],
+                    offset: 0,
+                },
+                ..Stroke::default()
+                    .with_color(Color {
+                        a: 0.30,
+                        ..self.tokens.text_secondary
+                    })
+                    .with_width(1.0)
+            };
             frame.stroke(
                 &Path::line(
                     Point::new(local.x, PAD_T),
@@ -370,30 +592,47 @@ impl canvas::Program<Message> for CurveCanvasProgram {
                 ),
                 CurveTab::Fan => format!("{:.0} °C · {:.0}%", 20.0 + nx * 80.0, ny * 100.0),
             };
-            let badge_w = 132.0;
+            let badge_w = 138.0;
+            let badge_h = 22.0;
             let bx = (PAD_L + plot_w - badge_w - 6.0).max(PAD_L + 6.0);
-            frame.fill_rectangle(
-                Point::new(bx, PAD_T + 4.0),
-                iced::Size::new(badge_w, 20.0),
+            let by = PAD_T + 6.0;
+            frame.fill(
+                &Path::rounded_rectangle(
+                    Point::new(bx, by),
+                    Size::new(badge_w, badge_h),
+                    Radius::from(6.0),
+                ),
                 self.tokens.bg_card,
+            );
+            frame.stroke(
+                &Path::rounded_rectangle(
+                    Point::new(bx, by),
+                    Size::new(badge_w, badge_h),
+                    Radius::from(6.0),
+                ),
+                Stroke::default()
+                    .with_color(self.tokens.border_input)
+                    .with_width(1.0),
             );
             frame.fill_text(canvas::Text {
                 content: readout,
-                position: Point::new(bx + 8.0, PAD_T + 8.0),
+                position: Point::new(bx + badge_w * 0.5, by + badge_h * 0.5),
                 color: self.tokens.text_primary,
                 size: 10.5.into(),
                 font: MONO_FONT,
+                align_x: iced::widget::text::Alignment::Center,
+                align_y: iced::alignment::Vertical::Center,
                 ..Default::default()
             });
         }
 
         let label = match self.tab {
-            CurveTab::Vf => "X: Voltage (mV)  ·  Y: Core Frequency (MHz)",
-            CurveTab::Fan => "X: GPU Temperature (°C)  ·  Y: Fan Duty (%)",
+            CurveTab::Vf => "Voltage (mV)  →  Core Frequency (MHz)",
+            CurveTab::Fan => "GPU Temperature (°C)  →  Fan Duty (%)",
         };
         frame.fill_text(canvas::Text {
             content: label.into(),
-            position: Point::new(PAD_L, bounds.height - 13.0),
+            position: Point::new(PAD_L, bounds.height - 11.0),
             color: self.tokens.text_muted,
             size: 10.5.into(),
             ..Default::default()
@@ -432,7 +671,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 .size(24)
                 .font(inter_weight(Weight::Semibold))
                 .color(t.text_primary),
-            text("Draw curves with Undervolt Assist, Freehand Brush, or Node Drag.")
+            text("Draw curves with Undervolt Assist, Freehand Draw, or Node Drag.")
                 .size(13)
                 .color(t.text_secondary),
         ]
@@ -443,21 +682,23 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     .align_y(Alignment::Center)
     .width(Length::Fill);
 
-    let tabs = row![
-        pill_tab(
-            "Voltage / Frequency",
-            app.curve_tab == CurveTab::Vf,
-            Message::SetCurveTab(CurveTab::Vf),
-            t,
-        ),
-        pill_tab(
-            "Fan Speed Curve",
-            app.curve_tab == CurveTab::Fan,
-            Message::SetCurveTab(CurveTab::Fan),
-            t,
-        ),
-    ]
-    .spacing(8);
+    let tabs = segmented_bar(
+        vec![
+            seg_btn(
+                "V/F Curve",
+                app.curve_tab == CurveTab::Vf,
+                Message::SetCurveTab(CurveTab::Vf),
+                t,
+            ),
+            seg_btn(
+                "Fan Curve",
+                app.curve_tab == CurveTab::Fan,
+                Message::SetCurveTab(CurveTab::Fan),
+                t,
+            ),
+        ],
+        t,
+    );
 
     let tools: Element<'a, Message> = match app.curve_tab {
         CurveTab::Vf => row![
@@ -507,7 +748,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let ro = app.is_read_only_gpu();
     let locked = app.config.profiles_locked;
-    let canvas = Canvas::new(CurveCanvasProgram {
+    let plot_canvas = Canvas::new(CurveCanvasProgram {
         tab: app.curve_tab,
         draw_mode: app.curve_draw_mode,
         points,
@@ -515,7 +756,8 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         tokens: t,
     })
     .width(Length::Fill)
-    .height(Length::Fixed(340.0));
+    .height(Length::Fill);
+
     let keycap = |k: &'static str, desc: &'static str| -> Element<'a, Message> {
         row![
             container(text(k).size(10.5).font(MONO_FONT).color(t.text_primary))
@@ -525,7 +767,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     border: Border {
                         color: t.border_input,
                         width: 1.0,
-                        radius: iced::border::Radius::from(RADIUS_CONTROL - 3.0),
+                        radius: Radius::from(RADIUS_CONTROL - 3.0),
                     },
                     ..Default::default()
                 }),
@@ -552,33 +794,38 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .spacing(10),
     };
 
-    let tips = subtle_card(
-        row![
-            tip_row,
-            container(text("")).width(Length::Fill),
-            btn_primary_state(
-                if ro { "Read-only" } else { "Apply Curve" },
-                (!ro).then_some(Message::ApplyActiveCurve),
-                t,
-            ),
-        ]
-        .spacing(12)
-        .align_y(Alignment::Center)
-        .width(Length::Fill),
-        t,
-    );
+    let footer = row![
+        tip_row,
+        container(text("")).width(Length::Fill),
+        btn_primary_state(
+            if ro { "Read-only" } else { "Apply Curve" },
+            (!ro).then_some(Message::ApplyActiveCurve),
+            t,
+        ),
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center)
+    .width(Length::Fill);
 
     column![
         header,
-        tabs,
+        row![tabs, container(text("")).width(Length::Fill), tools]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
         card(
-            column![tools, canvas, tips].spacing(14).width(Length::Fill),
-            t
+            column![plot_canvas, divider(t), footer]
+                .spacing(12)
+                .width(Length::Fill)
+                .height(Length::Fill),
+            t,
         )
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .height(Length::Fill),
     ]
-    .spacing(16)
+    .spacing(14)
     .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 
@@ -588,7 +835,7 @@ mod tests {
 
     #[test]
     fn curve_hit_test_and_y_mapping_work() {
-        let bounds = Rectangle::new(Point::ORIGIN, iced::Size::new(600.0, 340.0));
+        let bounds = Rectangle::new(Point::ORIGIN, Size::new(600.0, 340.0));
         let pts = [(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)];
         let plot_w = 600.0 - PAD_L - PAD_R;
         let plot_h = 340.0 - PAD_T - PAD_B;
@@ -613,5 +860,35 @@ mod tests {
             Point::new(bounds.width - 2.0, mid.y),
             bounds
         ));
+    }
+
+    #[test]
+    fn stock_reference_curve_is_monotonic_and_bounded() {
+        for tab in [CurveTab::Vf, CurveTab::Fan] {
+            let pts = stock_reference_points(tab, 8);
+            assert!(pts.len() >= 2);
+            for (x, y) in &pts {
+                assert!((0.0..=1.0).contains(x));
+                assert!((0.0..=1.0).contains(y));
+            }
+            for w in pts.windows(2) {
+                assert!(w[1].0 > w[0].0);
+                assert!(w[1].1 >= w[0].1);
+            }
+        }
+    }
+
+    #[test]
+    fn plateau_pivot_detection_finds_flat_ceiling() {
+        let flat = [
+            (0.0, 0.2),
+            (0.3, 0.5),
+            (0.5, 0.72),
+            (0.75, 0.72),
+            (1.0, 0.72),
+        ];
+        assert_eq!(detect_plateau_pivot(&flat), Some(2));
+        let rising = [(0.0, 0.2), (0.5, 0.5), (1.0, 0.9)];
+        assert_eq!(detect_plateau_pivot(&rising), None);
     }
 }

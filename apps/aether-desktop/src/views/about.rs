@@ -252,7 +252,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             pills,
             links,
             creator,
-            text(app.diagnostics_line())
+            text(format!("Adapter: {}", app.gpu_name()))
                 .size(10.5)
                 .font(MONO_FONT)
                 .wrapping(iced::widget::text::Wrapping::None)

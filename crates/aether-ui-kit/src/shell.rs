@@ -9,6 +9,15 @@ use crate::icons::{Icon, icon};
 use crate::theme::{PaletteTokens, RADIUS_CANVAS_TOP_LEFT, RADIUS_CONTROL, RADIUS_PILL};
 use crate::widgets::styled_scrollable;
 
+/// Controls whether the main canvas scrolls as one document (`Outer`) or lets the view manage
+/// its own height and internal scroll containers (`ViewManaged`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CanvasScroll {
+    #[default]
+    Outer,
+    ViewManaged,
+}
+
 /// Navigation item rendered in the collapsible sidebar.
 pub struct NavItem<'a, M> {
     pub label: &'a str,
@@ -60,6 +69,7 @@ pub fn shell<'a, M: Clone + 'a>(
     footer_items: Vec<NavItem<'a, M>>,
     collapsed: bool,
     body: Element<'a, M>,
+    canvas_scroll: CanvasScroll,
     t: PaletteTokens,
 ) -> Element<'a, M> {
     let sidebar_width = if collapsed { 60.0 } else { 206.0 };
@@ -181,35 +191,48 @@ pub fn shell<'a, M: Clone + 'a>(
         })
         .align_y(Alignment::Center);
 
-    let canvas_inner = container(
-        styled_scrollable(
+    let canvas_body: Element<'a, M> = match canvas_scroll {
+        CanvasScroll::Outer => styled_scrollable(
             container(body).width(Length::Fill).padding(Padding {
-                top: 22.0,
-                right: 12.0,
+                top: 20.0,
+                right: 24.0,
                 bottom: 24.0,
-                left: 26.0,
+                left: 24.0,
             }),
             t,
         )
         .width(Length::Fill)
-        .height(Length::Fill),
-    )
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .style(move |_| container::Style {
-        background: Some(Background::Color(t.bg_canvas)),
-        border: Border {
-            radius: Radius {
-                top_left: RADIUS_CANVAS_TOP_LEFT,
-                top_right: 0.0,
-                bottom_right: 0.0,
-                bottom_left: 0.0,
+        .height(Length::Fill)
+        .into(),
+        CanvasScroll::ViewManaged => container(body)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(Padding {
+                top: 20.0,
+                right: 24.0,
+                bottom: 18.0,
+                left: 24.0,
+            })
+            .into(),
+    };
+
+    let canvas_inner = container(canvas_body)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |_| container::Style {
+            background: Some(Background::Color(t.bg_canvas)),
+            border: Border {
+                radius: Radius {
+                    top_left: RADIUS_CANVAS_TOP_LEFT,
+                    top_right: 0.0,
+                    bottom_right: 0.0,
+                    bottom_left: 0.0,
+                },
+                ..Default::default()
             },
+            text_color: Some(t.text_primary),
             ..Default::default()
-        },
-        text_color: Some(t.text_primary),
-        ..Default::default()
-    });
+        });
 
     // Top-left only 1px seam avoids redundant double right/bottom inset borders against `base`.
     let canvas = container(canvas_inner)

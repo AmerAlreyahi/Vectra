@@ -10,8 +10,8 @@ pub(crate) mod settings;
 pub(crate) mod tune;
 
 use aether_ui_kit::{
-    Icon, MONO_FONT, NavItem, PaletteTokens, RADIUS_PILL, btn_secondary, caption_button,
-    inter_weight, modal_overlay, resizable_frame, shell, status_pill,
+    CanvasScroll, Icon, MONO_FONT, NavItem, PaletteTokens, RADIUS_PILL, btn_secondary,
+    caption_button, inter_weight, modal_overlay, resizable_frame, shell, status_pill,
 };
 use iced::border::Radius;
 use iced::font::Weight;
@@ -242,7 +242,17 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
         ViewId::Settings => settings::view(app, t),
     };
 
+    let canvas_scroll = match app.active_view {
+        ViewId::Tune => CanvasScroll::Outer,
+        ViewId::Curves | ViewId::Osd | ViewId::Programs | ViewId::Settings => {
+            CanvasScroll::ViewManaged
+        }
+    };
+
     let mut body_col = column![].spacing(12).width(Length::Fill);
+    if canvas_scroll == CanvasScroll::ViewManaged {
+        body_col = body_col.height(Length::Fill);
+    }
     if let Some(warn) = &app.watchdog_banner {
         body_col = body_col.push(
             container(
@@ -297,6 +307,7 @@ pub(crate) fn render<'a>(app: &'a AetherApp) -> Element<'a, Message> {
         footer_items,
         app.sidebar_collapsed,
         body_col.into(),
+        canvas_scroll,
         t,
     );
     let base = if app.window_maximized {
