@@ -5,6 +5,46 @@ use aether_ui_kit::MONO_FONT;
 use iced::widget::canvas::{self, Frame, LineDash, Path, Stroke, gradient};
 use iced::{Color, Point, Rectangle, Size};
 
+pub(crate) fn category_badge(cat_id: &str) -> &'static str {
+    match cat_id {
+        "gpu0" => "GPU",
+        "vram" => "VRAM",
+        "cpu" => "CPU",
+        "perf" => "FPS",
+        "sys" => "SYS",
+        _ => "SENSOR",
+    }
+}
+
+pub(crate) fn metric_label(id: &str) -> &'static str {
+    match id {
+        "gpu_temp" => "Temp",
+        "gpu_hotspot" => "Hotspot",
+        "gpu_usage" => "Usage",
+        "gpu_clock" => "Core Clock",
+        "gpu_power" => "Power",
+        "gpu_volt" => "Voltage",
+        "gpu_fan_pct" => "Fan %",
+        "gpu_fan_rpm" => "Fan RPM",
+        "vram" => "VRAM Usage",
+        "vram_clock" => "VRAM Clock",
+        "vram_temp" => "VRAM Temp",
+        "sys_ram" => "System RAM",
+        "cpu_temp" => "Package Temp",
+        "cpu_usage" => "Usage",
+        "cpu_power" => "Power",
+        "cpu_clock" => "Clock",
+        "fps" => "Framerate",
+        "frametime" => "Frametime",
+        "fps_1low" => "1% Low",
+        "fps_01low" => "0.1% Low",
+        "gpu_busy" => "GPU Busy",
+        "net_down" => "Download",
+        "clock_time" => "Time",
+        _ => "Metric",
+    }
+}
+
 /// Color roles for each built-in OSD preset (`label, group, value, fps, background`).
 pub(crate) fn palette_colors(p: OsdPaletteId) -> (&'static str, Color, Color, Color, Color) {
     match p {

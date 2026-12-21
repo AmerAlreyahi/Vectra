@@ -18,10 +18,10 @@ use crate::state::{AetherApp, Message, SettingsTab};
 fn subnav_kicker<'a>(label: &'a str, first: bool, t: PaletteTokens) -> Element<'a, Message> {
     container(section_kicker(label, t))
         .padding(Padding {
-            top: if first { 2.0 } else { 12.0 },
+            top: if first { 2.0 } else { 7.0 },
             right: 0.0,
             bottom: 2.0,
-            left: 6.0,
+            left: 8.0,
         })
         .into()
 }
@@ -35,19 +35,52 @@ fn subnav_btn<'a>(
     badge: Option<&'a str>,
     t: PaletteTokens,
 ) -> Element<'a, Message> {
-    let icon_color = if active {
-        t.accent_text
+    let accent_bar = container(text(""))
+        .width(Length::Fixed(3.0))
+        .height(Length::Fixed(18.0))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(if active {
+                t.accent
+            } else {
+                Color::TRANSPARENT
+            })),
+            border: Border {
+                radius: Radius::from(2.0),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
+    let icon_tile = container(icon(glyph, 13.0).color(if active {
+        t.accent_fg
     } else {
         t.text_secondary
-    };
+    }))
+    .width(Length::Fixed(24.0))
+    .height(Length::Fixed(24.0))
+    .align_x(Alignment::Center)
+    .align_y(Alignment::Center)
+    .style(move |_| container::Style {
+        background: Some(Background::Color(if active {
+            t.accent_solid
+        } else {
+            t.pill_bg
+        })),
+        border: Border {
+            radius: Radius::from(7.0),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
 
     let mut content = row![
-        icon(glyph, 15.0).color(icon_color),
+        accent_bar,
+        icon_tile,
         text(label)
-            .size(13)
+            .size(13.5)
             .wrapping(iced::widget::text::Wrapping::None)
             .font(inter_weight(if active {
-                Weight::Medium
+                Weight::Semibold
             } else {
                 Weight::Normal
             }))
@@ -64,12 +97,12 @@ fn subnav_btn<'a>(
 
     if let Some(count) = badge {
         content = content.push(
-            container(text(count).size(11).font(MONO_FONT).color(if active {
+            container(text(count).size(11.5).font(MONO_FONT).color(if active {
                 t.accent_text
             } else {
                 t.text_muted
             }))
-            .padding(Padding::from([1, 7]))
+            .padding(Padding::from([2, 8]))
             .style(move |_| container::Style {
                 background: Some(Background::Color(if active {
                     t.accent_soft
@@ -101,11 +134,11 @@ fn subnav_btn<'a>(
 
     button(content)
         .width(Length::Fill)
-        .padding(Padding::from([7, 10]))
+        .padding(Padding::from([4, 7]))
         .on_press(Message::SetSettingsTab(tab))
         .style(move |_, status| button::Style {
             background: Some(Background::Color(if active {
-                t.bg_active_nav
+                t.bg_active_row
             } else if matches!(status, button::Status::Hovered) {
                 t.bg_hover
             } else {
@@ -131,10 +164,10 @@ fn setting_row<'a>(
     container(
         row![
             column![
-                text(title).size(13).color(t.text_primary),
-                text(desc).size(11).color(t.text_muted),
+                text(title).size(14).color(t.text_primary),
+                text(desc).size(12).color(t.text_muted),
             ]
-            .spacing(2)
+            .spacing(3)
             .width(Length::Fill),
             control,
         ]
@@ -142,7 +175,7 @@ fn setting_row<'a>(
         .align_y(Alignment::Center)
         .width(Length::Fill),
     )
-    .padding(Padding::from([4, 0]))
+    .padding(Padding::from([6, 0]))
     .width(Length::Fill)
     .into()
 }
@@ -164,21 +197,18 @@ fn section_card<'a>(
 ) -> Element<'a, Message> {
     card(
         column![section_kicker(kicker, t), body]
-            .spacing(12)
+            .spacing(14)
             .width(Length::Fill),
         t,
     )
-    .padding(Padding::from([16, 18]))
+    .padding(Padding::from([18, 22]))
     .width(Length::Fill)
     .into()
 }
 
 pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
     let (breadcrumb, subtitle) = match app.settings_tab {
-        SettingsTab::General => (
-            "General",
-            "Startup behavior, system tray lifecycle, and local diagnostic logging.",
-        ),
+        SettingsTab::General => ("General", "Local diagnostic logging and factory reset."),
         SettingsTab::AutoProfiles => (
             "Auto-profiles",
             "Automatic profile switching between desktop (2D) and gaming (3D) workloads.",
@@ -221,17 +251,17 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let header = column![
         row![
             text("Settings")
-                .size(24)
+                .size(26)
                 .font(inter_weight(Weight::Semibold))
                 .color(t.text_secondary),
-            text("  ›  ").size(22).color(t.text_muted),
+            text("  ›  ").size(24).color(t.text_muted),
             text(breadcrumb)
-                .size(24)
+                .size(26)
                 .font(inter_weight(Weight::Semibold))
                 .color(t.text_primary),
         ]
         .align_y(Alignment::Center),
-        text(subtitle).size(13).color(t.text_secondary),
+        text(subtitle).size(13.5).color(t.text_secondary),
     ]
     .spacing(4);
 
@@ -272,92 +302,84 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     } else {
         t.warn_text
     };
-    let subnav = container(
-        styled_scrollable(
-            column![
-                subnav_kicker("System", true, t),
-                subnav_btn(
-                    "General",
-                    Icon::Settings,
-                    app.settings_tab == SettingsTab::General,
-                    SettingsTab::General,
-                    None,
-                    None,
-                    t,
-                ),
-                subnav_btn(
-                    "Auto-profiles (2D / 3D)",
-                    Icon::Zap,
-                    app.settings_tab == SettingsTab::AutoProfiles,
-                    SettingsTab::AutoProfiles,
-                    None,
-                    None,
-                    t,
-                ),
-                subnav_kicker("Hardware", false, t),
-                subnav_btn(
-                    "GPU & Safety",
-                    Icon::Target,
-                    app.settings_tab == SettingsTab::Safety,
-                    SettingsTab::Safety,
-                    Some(safety_dot),
-                    None,
-                    t,
-                ),
-                subnav_btn(
-                    "Fan Control",
-                    Icon::Refresh,
-                    app.settings_tab == SettingsTab::Fan,
-                    SettingsTab::Fan,
-                    None,
-                    None,
-                    t,
-                ),
-                subnav_kicker("Overlay & Capture", false, t),
-                subnav_btn(
-                    "Benchmark & Capture",
-                    Icon::Screen,
-                    app.settings_tab == SettingsTab::Capture,
-                    SettingsTab::Capture,
-                    None,
-                    None,
-                    t,
-                ),
-                subnav_btn(
-                    "Hotkeys",
-                    Icon::Code,
-                    app.settings_tab == SettingsTab::Hotkeys,
-                    SettingsTab::Hotkeys,
-                    None,
-                    Some("4"),
-                    t,
-                ),
-                column(console_items).spacing(3).width(Length::Fill),
-                subnav_kicker("Application", false, t),
-                subnav_btn(
-                    "About Aether",
-                    Icon::Heart,
-                    app.settings_tab == SettingsTab::About,
-                    SettingsTab::About,
-                    None,
-                    None,
-                    t,
-                ),
-            ]
-            .spacing(3)
-            .width(Length::Fill),
-            t,
-        )
-        .height(Length::Fill),
+    let subnav = card(
+        column![
+            subnav_kicker("System", true, t),
+            subnav_btn(
+                "General",
+                Icon::Settings,
+                app.settings_tab == SettingsTab::General,
+                SettingsTab::General,
+                None,
+                None,
+                t,
+            ),
+            subnav_btn(
+                "Auto-profiles (2D / 3D)",
+                Icon::Zap,
+                app.settings_tab == SettingsTab::AutoProfiles,
+                SettingsTab::AutoProfiles,
+                None,
+                None,
+                t,
+            ),
+            subnav_kicker("Hardware", false, t),
+            subnav_btn(
+                "GPU & Safety",
+                Icon::Target,
+                app.settings_tab == SettingsTab::Safety,
+                SettingsTab::Safety,
+                Some(safety_dot),
+                None,
+                t,
+            ),
+            subnav_btn(
+                "Fan Control",
+                Icon::Refresh,
+                app.settings_tab == SettingsTab::Fan,
+                SettingsTab::Fan,
+                None,
+                None,
+                t,
+            ),
+            subnav_kicker("Overlay & Capture", false, t),
+            subnav_btn(
+                "Benchmark & Capture",
+                Icon::Screen,
+                app.settings_tab == SettingsTab::Capture,
+                SettingsTab::Capture,
+                None,
+                None,
+                t,
+            ),
+            subnav_btn(
+                "Hotkeys",
+                Icon::Code,
+                app.settings_tab == SettingsTab::Hotkeys,
+                SettingsTab::Hotkeys,
+                None,
+                Some("4"),
+                t,
+            ),
+            column(console_items).spacing(2).width(Length::Fill),
+            subnav_kicker("Application", false, t),
+            subnav_btn(
+                "About Aether",
+                Icon::Heart,
+                app.settings_tab == SettingsTab::About,
+                SettingsTab::About,
+                None,
+                None,
+                t,
+            ),
+        ]
+        .spacing(2)
+        .width(Length::Fill),
+        t,
     )
-    .width(Length::Fixed(224.0))
-    .height(Length::Fill)
-    .padding(Padding {
-        top: 2.0,
-        right: 10.0,
-        bottom: 4.0,
-        left: 0.0,
-    });
+    .padding(Padding::from([10, 10]))
+    .width(Length::Fixed(256.0))
+    .height(Length::Shrink);
 
     let content: Element<'a, Message> = match app.settings_tab {
         SettingsTab::General => column![
@@ -691,44 +713,47 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             ),
             t,
         ),
-        SettingsTab::About => card(super::about::view(app, t), t)
+        SettingsTab::About => container(super::about::view(app, t))
             .width(Length::Fill)
-            .height(Length::Shrink)
+            .height(Length::Fill)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
             .into(),
     };
 
-    let v_divider = container(text(""))
-        .width(Length::Fixed(1.0))
-        .height(Length::Fill)
-        .style(move |_| container::Style {
-            background: Some(Background::Color(t.border_subtle)),
-            ..Default::default()
-        });
-
-    let right_pane = styled_scrollable(
-        container(
-            column![header, content]
-                .spacing(16)
-                .width(Length::Fill)
-                .max_width(920.0),
+    let right_pane: Element<'a, Message> = if app.settings_tab == SettingsTab::About {
+        content
+    } else {
+        styled_scrollable(
+            container(content).width(Length::Fill).padding(Padding {
+                top: 0.0,
+                right: 2.0,
+                bottom: 16.0,
+                left: 0.0,
+            }),
+            t,
         )
-        .width(Length::Fill)
-        .padding(Padding {
-            top: 0.0,
-            right: 4.0,
-            bottom: 16.0,
-            left: 4.0,
-        }),
-        t,
-    )
-    .width(Length::Fill)
-    .height(Length::Fill);
-
-    row![subnav, v_divider, right_pane]
-        .spacing(20)
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+    };
+
+    column![
+        header,
+        row![
+            styled_scrollable(subnav, t)
+                .width(Length::Fixed(272.0))
+                .height(Length::Fill),
+            right_pane,
+        ]
+        .spacing(16)
+        .width(Length::Fill)
+        .height(Length::Fill),
+    ]
+    .spacing(16)
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }
 
 fn theme_card<'a>(kind: MatteThemeKind, active: bool, t: PaletteTokens) -> Element<'a, Message> {

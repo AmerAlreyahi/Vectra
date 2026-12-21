@@ -336,8 +336,8 @@ pub fn rounded_switch_state<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let enabled = on_toggle.is_some();
     let knob = container(text(""))
-        .width(Length::Fixed(14.0))
-        .height(Length::Fixed(14.0))
+        .width(Length::Fixed(16.0))
+        .height(Length::Fixed(16.0))
         .style(move |_| container::Style {
             background: Some(Background::Color(if !enabled {
                 t.text_muted
@@ -360,9 +360,9 @@ pub fn rounded_switch_state<'a, M: Clone + 'a>(
 
     let mut btn = button(
         container(track_inner)
-            .width(Length::Fixed(36.0))
-            .height(Length::Fixed(20.0))
-            .padding(2)
+            .width(Length::Fixed(40.0))
+            .height(Length::Fixed(22.0))
+            .padding(3)
             .align_y(Alignment::Center)
             .style(move |_| container::Style {
                 background: Some(Background::Color(if !enabled {
@@ -419,8 +419,8 @@ where
     M: Clone + 'a,
 {
     pick_list(options, selected, on_selected)
-        .padding(Padding::from([6, 10]))
-        .text_size(12)
+        .padding(Padding::from([8, 13]))
+        .text_size(13)
         .style(move |_, status| pick_list::Style {
             text_color: t.text_primary,
             placeholder_color: t.text_muted,
@@ -478,10 +478,10 @@ pub fn btn_primary_state<'a, M: Clone + 'a>(
     let mut btn =
         button(
             text(label)
-                .size(12)
+                .size(13.5)
                 .color(if enabled { t.accent_fg } else { t.text_muted }),
         )
-        .padding(Padding::from([6, 13]))
+        .padding(Padding::from([9, 16]))
         .style(move |_, status| button::Style {
             background: Some(Background::Color(if !enabled {
                 t.pill_bg
@@ -513,8 +513,8 @@ pub fn btn_danger<'a, M: Clone + 'a>(
     on_press: M,
     t: PaletteTokens,
 ) -> Element<'a, M> {
-    button(text(label).size(12).color(Color::WHITE))
-        .padding(Padding::from([6, 13]))
+    button(text(label).size(13.5).color(Color::WHITE))
+        .padding(Padding::from([9, 16]))
         .on_press(on_press)
         .style(move |_, status| button::Style {
             background: Some(Background::Color(
@@ -540,8 +540,8 @@ pub fn btn_secondary<'a, M: Clone + 'a>(
     on_press: M,
     t: PaletteTokens,
 ) -> Element<'a, M> {
-    button(text(label).size(12).color(t.text_primary))
-        .padding(Padding::from([6, 12]))
+    button(text(label).size(13.5).color(t.text_primary))
+        .padding(Padding::from([9, 16]))
         .on_press(on_press)
         .style(move |_, status| button::Style {
             background: Some(Background::Color(match status {
@@ -565,12 +565,12 @@ pub fn pill_tab<'a, M: Clone + 'a>(
     on_press: M,
     t: PaletteTokens,
 ) -> Element<'a, M> {
-    button(text(label).size(12).color(if active {
+    button(text(label).size(13).color(if active {
         t.accent_text
     } else {
         t.text_secondary
     }))
-    .padding(Padding::from([5, 11]))
+    .padding(Padding::from([7, 14]))
     .on_press(on_press)
     .style(move |_, status| button::Style {
         background: Some(Background::Color(if active {
@@ -618,8 +618,8 @@ pub fn seg_btn_state<'a, M: Clone + 'a>(
     } else {
         t.text_secondary
     };
-    let mut btn = button(text(label).size(11).color(fg))
-        .padding(Padding::from([4, 10]))
+    let mut btn = button(text(label).size(13).color(fg))
+        .padding(Padding::from([7, 14]))
         .style(move |_, status| button::Style {
             background: Some(Background::Color(if active && enabled {
                 t.accent_soft
@@ -644,8 +644,8 @@ pub fn seg_btn_state<'a, M: Clone + 'a>(
 }
 
 pub fn segmented_bar<'a, M: 'a>(items: Vec<Element<'a, M>>, t: PaletteTokens) -> Element<'a, M> {
-    container(row(items).spacing(2).align_y(Alignment::Center))
-        .padding(2)
+    container(row(items).spacing(3).align_y(Alignment::Center))
+        .padding(3)
         .style(move |_| container::Style {
             background: Some(Background::Color(t.bg_input)),
             border: Border {
@@ -775,8 +775,8 @@ pub fn matte_input<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     text_input(placeholder, value)
         .on_input(on_input)
-        .padding(Padding::from([6, 10]))
-        .size(12)
+        .padding(Padding::from([9, 13]))
+        .size(13.5)
         .style(move |_, status| text_input::Style {
             background: Background::Color(t.bg_input),
             border: Border {

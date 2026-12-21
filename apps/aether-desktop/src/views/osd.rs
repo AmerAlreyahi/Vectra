@@ -1,10 +1,11 @@
-//! Unified OSD & Sensors Studio view (locked v9 layout).
+//! Unified OSD & Sensors Studio view with active sensor list + popup picker.
 
 use aether_core::{OsdPaletteId, OsdPosition};
 use aether_ui_kit::{
     DragReorderList, Icon, MONO_FONT, PaletteTokens, RADIUS_CONTROL, RADIUS_PILL, btn_primary,
-    btn_secondary, card, icon, inter_weight, matte_input, matte_slider, pill_tab, rounded_dropdown,
-    rounded_switch, section_kicker, seg_btn, segmented_bar, styled_scrollable, subtle_card,
+    btn_secondary, card, divider, icon, inter_weight, matte_input, matte_slider, pill_tab,
+    rounded_dropdown, rounded_switch, section_kicker, seg_btn, segmented_bar, styled_scrollable,
+    subtle_card,
 };
 use iced::border::Radius;
 use iced::font::Weight;
@@ -12,7 +13,8 @@ use iced::widget::{button, canvas, column, container, row, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use super::osd_scene::{
-    FrametimePreviewCanvas, SceneBackdrop, palette_colors, preview_metric_values,
+    FrametimePreviewCanvas, SceneBackdrop, category_badge, metric_label, palette_colors,
+    preview_metric_values,
 };
 use crate::state::{AetherApp, InspectorTab, Message, OsdLayoutPreset, OsdScene};
 
@@ -28,18 +30,17 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     let header = row![
         column![
             text("OSD & Sensors")
-                .size(24)
+                .size(26)
                 .font(inter_weight(Weight::Semibold))
                 .color(t.text_primary),
-            text("Toggle hardware sensors by device, drag to arrange overlay rows, and style your live in-game HUD.")
-                .size(13)
+            text("Pick the hardware sensors you want, drag to arrange overlay rows, and style your HUD.")
+                .size(13.5)
                 .color(t.text_secondary),
         ]
         .spacing(4)
         .width(Length::Fill),
-        text("Poll rate:").size(12).color(t.text_muted),
+        text("Poll rate:").size(13).color(t.text_muted),
         rounded_dropdown(poll_options, Some(cur_poll), |s| Message::SetPollRateLabel(s.to_string()), t),
-        btn_primary("+ Add sensors", Message::OpenAddSensorsModal, t),
     ]
     .spacing(10)
     .align_y(Alignment::Center)
@@ -261,7 +262,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         },
                         ..Default::default()
                     }),
-                text(name).size(12).color(if active {
+                text(name).size(12.5).color(if active {
                     t.accent_text
                 } else {
                     t.text_secondary
@@ -270,7 +271,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .spacing(6)
             .align_y(Alignment::Center),
         )
-        .padding(Padding::from([5, 11]))
+        .padding(Padding::from([6, 12]))
         .on_press(Message::SetOsdPalette(pal))
         .style(move |_, status| button::Style {
             background: Some(Background::Color(if active {
@@ -297,7 +298,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let sample_suffix = if pm.using_sample { " · sample" } else { "" };
     let palette_strip = row![
-        text("OSD Theme:").size(12).color(t.text_muted),
+        text("OSD Theme:").size(12.5).color(t.text_muted),
         theme_pill(OsdPaletteId::Aether),
         theme_pill(OsdPaletteId::ClassicRtss),
         theme_pill(OsdPaletteId::Monochrome),
@@ -396,182 +397,176 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
     )
     .width(Length::Fill);
 
-    // Bottom Left: Hardware Sensors by Device Tree
-    let cpu_cat_title = if app.snapshot.cpu.name.is_empty() {
-        "CPU".to_string()
-    } else {
-        format!("CPU · {}", app.snapshot.cpu.name)
-    };
-    let cats = [
-        ("gpu0", format!("GPU 0 · {}", app.gpu_name())),
-        ("vram", "Memory & VRAM".to_string()),
-        ("cpu", cpu_cat_title),
-        ("perf", "Performance · Frametime".to_string()),
-        ("sys", "System & Network".to_string()),
-    ];
+    // Bottom Left: Clean active hardware sensors list + prominent `+ Add` popup trigger
     let q = app.sensor_search.to_ascii_lowercase();
-    let mut tree_rows: Vec<Element<'a, Message>> = Vec::new();
-    for (cat_id, cat_title) in cats {
-        if app.sensor_filter != "all"
-            && app.sensor_filter != "active"
-            && app.sensor_filter != cat_id
-        {
-            continue;
-        }
-        let items: Vec<_> = app
-            .sensors
-            .iter()
-            .filter(|s| s.cat_id == cat_id)
-            .filter(|s| app.sensor_filter != "active" || s.in_osd)
-            .filter(|s| q.is_empty() || s.name.to_ascii_lowercase().contains(&q))
-            .collect();
-        if items.is_empty() && !q.is_empty() {
-            continue;
-        }
-        let collapsed = app.collapsed_cats.iter().any(|c| c == cat_id);
-        let cat_any_on = items.iter().any(|s| s.in_osd);
-        let arrow_icon = if collapsed {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronUp
-        };
-        tree_rows.push(
-            container(
-                row![
-                    button(
-                        row![
-                            icon(arrow_icon, 13.0).color(t.text_muted),
-                            text(cat_title)
-                                .size(12)
-                                .wrapping(iced::widget::text::Wrapping::None)
-                                .color(t.text_primary),
-                            container(text("")).width(Length::Fill),
-                            text(format!("{} sensors", items.len()))
-                                .size(11)
-                                .wrapping(iced::widget::text::Wrapping::None)
-                                .color(t.text_muted),
-                        ]
-                        .spacing(8)
-                        .align_y(Alignment::Center)
-                        .width(Length::Fill),
-                    )
-                    .width(Length::Fill)
-                    .padding(Padding::from([8, 4]))
-                    .on_press(Message::ToggleCategoryCollapse(cat_id.into()))
-                    .style(move |_, status| button::Style {
-                        background: if matches!(status, button::Status::Hovered) {
-                            Some(Background::Color(t.bg_hover))
-                        } else {
-                            None
-                        },
-                        border: Border {
-                            radius: Radius::from(RADIUS_CONTROL - 2.0),
-                            ..Default::default()
-                        },
-                        text_color: t.text_primary,
-                        ..Default::default()
-                    }),
-                    rounded_switch(cat_any_on, Message::ToggleCategoryAllOsd(cat_id.into()), t),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center)
-                .width(Length::Fill),
-            )
-            .padding(Padding::from([0, 12]))
-            .style(move |_| container::Style {
-                background: Some(Background::Color(t.bg_card_subtle)),
-                border: Border {
-                    radius: Radius::from(RADIUS_CONTROL),
-                    ..Default::default()
-                },
-                ..Default::default()
-            })
-            .into(),
-        );
-        if !collapsed {
-            for s in items {
+    let active_filter = if app.sensor_filter == "active" {
+        "all"
+    } else {
+        app.sensor_filter.as_str()
+    };
+    let active_items: Vec<_> = app
+        .sensors
+        .iter()
+        .filter(|s| s.in_osd)
+        .filter(|s| active_filter == "all" || s.cat_id == active_filter)
+        .filter(|s| q.is_empty() || s.name.to_ascii_lowercase().contains(&q))
+        .collect();
+
+    let sensor_list_body: Element<'a, Message> = if active_items.is_empty() {
+        container(
+            column![
+                text("No hardware sensors added")
+                    .size(14)
+                    .color(t.text_primary),
+                text("Click \"+ Add\" to pick GPU, VRAM, CPU, or frametime sensors.")
+                    .size(12.5)
+                    .color(t.text_muted),
+                btn_primary("+ Add sensors", Message::OpenAddSensorsModal, t),
+            ]
+            .spacing(10)
+            .align_x(Alignment::Center),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .into()
+    } else {
+        let rows: Vec<Element<'a, Message>> = active_items
+            .into_iter()
+            .map(|s| {
                 let selected = s.id == app.selected_sensor_id;
                 let id_sel = s.id.clone();
-                let id_tog = s.id.clone();
-                tree_rows.push(
-                    container(
-                        row![
-                            button(
-                                row![
-                                    text(&s.name).size(12).color(if selected {
-                                        t.text_primary
-                                    } else {
-                                        t.text_secondary
-                                    }),
-                                    container(text("")).width(Length::Fill),
-                                    text(if s.cat_id == "gpu0" || s.cat_id == "vram" {
-                                        app.gpu_source_label()
-                                    } else {
-                                        s.source.as_str()
-                                    })
-                                    .size(10)
-                                    .font(MONO_FONT)
-                                    .wrapping(iced::widget::text::Wrapping::None)
-                                    .color(t.text_muted),
-                                ]
-                                .spacing(8)
-                                .align_y(Alignment::Center)
-                                .width(Length::Fill),
-                            )
-                            .width(Length::Fill)
-                            .padding(Padding::from([6, 4]))
-                            .on_press(Message::SelectSensor(id_sel))
+                let id_rem = s.id.clone();
+                let src = if s.cat_id == "gpu0" || s.cat_id == "vram" {
+                    app.gpu_source_label()
+                } else {
+                    s.source.as_str()
+                };
+                let dev = category_badge(&s.cat_id);
+                let pill_bg = t.pill_bg;
+                container(
+                    row![
+                        button(
+                            row![
+                                text(&s.name).size(13.5).color(if selected {
+                                    t.text_primary
+                                } else {
+                                    t.text_secondary
+                                }),
+                                container(text("")).width(Length::Fill),
+                                container(
+                                    text(format!("{dev} · {src}"))
+                                        .size(10.5)
+                                        .font(MONO_FONT)
+                                        .wrapping(iced::widget::text::Wrapping::None)
+                                        .color(t.text_muted),
+                                )
+                                .padding(Padding::from([2, 8]))
+                                .style(move |_| container::Style {
+                                    background: Some(Background::Color(pill_bg)),
+                                    border: Border {
+                                        radius: Radius::from(RADIUS_PILL),
+                                        ..Default::default()
+                                    },
+                                    ..Default::default()
+                                }),
+                            ]
+                            .spacing(8)
+                            .align_y(Alignment::Center)
+                            .width(Length::Fill),
+                        )
+                        .width(Length::Fill)
+                        .padding(Padding::from([10, 8]))
+                        .on_press(Message::SelectSensor(id_sel))
+                        .style(move |_, status| button::Style {
+                            background: if matches!(status, button::Status::Hovered) {
+                                Some(Background::Color(t.bg_hover))
+                            } else {
+                                None
+                            },
+                            border: Border {
+                                radius: Radius::from(RADIUS_CONTROL - 2.0),
+                                ..Default::default()
+                            },
+                            text_color: t.text_primary,
+                            ..Default::default()
+                        }),
+                        button(icon(Icon::Close, 12.0).color(t.text_muted))
+                            .padding(Padding::from([8, 8]))
+                            .on_press(Message::ToggleSensorOsd(id_rem))
                             .style(move |_, status| button::Style {
                                 background: if matches!(status, button::Status::Hovered) {
-                                    Some(Background::Color(t.bg_hover))
+                                    Some(Background::Color(t.danger_bg))
                                 } else {
                                     None
                                 },
                                 border: Border {
-                                    radius: Radius::from(6.0),
+                                    radius: Radius::from(RADIUS_CONTROL - 2.0),
                                     ..Default::default()
                                 },
-                                text_color: t.text_primary,
+                                text_color: if matches!(status, button::Status::Hovered) {
+                                    t.danger_text
+                                } else {
+                                    t.text_muted
+                                },
                                 ..Default::default()
                             }),
-                            rounded_switch(s.in_osd, Message::ToggleSensorOsd(id_tog), t),
-                        ]
-                        .spacing(8)
-                        .align_y(Alignment::Center)
-                        .width(Length::Fill),
-                    )
-                    .padding(Padding::from([0, 12]))
-                    .style(move |_| container::Style {
-                        background: Some(Background::Color(if selected {
-                            t.bg_active_row
-                        } else {
-                            Color::TRANSPARENT
-                        })),
-                        border: Border {
-                            radius: Radius::from(6.0),
-                            ..Default::default()
-                        },
-                        ..Default::default()
-                    })
-                    .into(),
-                );
-            }
-        }
-    }
+                    ]
+                    .spacing(4)
+                    .align_y(Alignment::Center)
+                    .width(Length::Fill),
+                )
+                .padding(Padding::from([0, 6]))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(if selected {
+                        t.bg_active_row
+                    } else {
+                        t.bg_card_subtle
+                    })),
+                    border: Border {
+                        color: if selected { t.accent } else { t.border_subtle },
+                        width: 1.0,
+                        radius: Radius::from(RADIUS_CONTROL),
+                    },
+                    ..Default::default()
+                })
+                .into()
+            })
+            .collect();
+        styled_scrollable(column(rows).spacing(6).width(Length::Fill), t)
+            .height(Length::Fill)
+            .into()
+    };
 
+    let active_count = app.active_sensor_count();
     let sensor_card = card(
         column![
             row![
-                section_kicker("Hardware Sensors by Device", t),
+                section_kicker("Hardware Sensors", t),
+                container(
+                    text(format!("{active_count}"))
+                        .size(11.5)
+                        .font(MONO_FONT)
+                        .color(t.accent_text),
+                )
+                .padding(Padding::from([2, 8]))
+                .style(move |_| container::Style {
+                    background: Some(Background::Color(t.accent_soft)),
+                    border: Border {
+                        radius: Radius::from(RADIUS_PILL),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
                 container(text("")).width(Length::Fill),
-                btn_secondary("Expand all", Message::ExpandAllCategories, t),
-                btn_secondary("Collapse all", Message::CollapseAllCategories, t),
+                btn_primary("+ Add", Message::OpenAddSensorsModal, t),
             ]
-            .spacing(6)
+            .spacing(8)
             .align_y(Alignment::Center)
             .width(Length::Fill),
             matte_input(
-                "Filter sensors (GPU 0, VRAM, CPU, FPS)...",
+                "Filter active sensors...",
                 &app.sensor_search,
                 Message::SetSensorSearch,
                 t
@@ -579,44 +574,37 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             row![
                 pill_tab(
                     "All",
-                    app.sensor_filter == "all",
+                    active_filter == "all",
                     Message::SetSensorFilter("all".into()),
                     t
                 ),
                 pill_tab(
-                    "Active",
-                    app.sensor_filter == "active",
-                    Message::SetSensorFilter("active".into()),
-                    t
-                ),
-                pill_tab(
-                    "GPU 0",
-                    app.sensor_filter == "gpu0",
+                    "GPU",
+                    active_filter == "gpu0",
                     Message::SetSensorFilter("gpu0".into()),
                     t
                 ),
                 pill_tab(
                     "VRAM",
-                    app.sensor_filter == "vram",
+                    active_filter == "vram",
                     Message::SetSensorFilter("vram".into()),
                     t
                 ),
                 pill_tab(
                     "CPU",
-                    app.sensor_filter == "cpu",
+                    active_filter == "cpu",
                     Message::SetSensorFilter("cpu".into()),
                     t
                 ),
                 pill_tab(
                     "FPS",
-                    app.sensor_filter == "perf",
+                    active_filter == "perf",
                     Message::SetSensorFilter("perf".into()),
                     t
                 ),
             ]
-            .spacing(5),
-            styled_scrollable(column(tree_rows).spacing(4).width(Length::Fill), t)
-                .height(Length::Fill),
+            .spacing(6),
+            sensor_list_body,
         ]
         .spacing(10)
         .width(Length::Fill)
@@ -675,76 +663,92 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                 sel.unit.as_str()
             };
             column![
-                text(&sel.name).size(15).color(t.text_primary),
-                text(format!("Source: {src_label} · Unit: {unit_lbl}"))
-                    .size(12)
-                    .color(t.text_muted),
+                row![
+                    column![
+                        text(&sel.name)
+                            .size(16)
+                            .font(inter_weight(Weight::Semibold))
+                            .color(t.text_primary),
+                        text(format!(
+                            "{} · Source: {src_label} · Unit: {unit_lbl}",
+                            category_badge(&sel.cat_id)
+                        ))
+                        .size(12)
+                        .color(t.text_muted),
+                    ]
+                    .spacing(3)
+                    .width(Length::Fill),
+                ],
+                divider(t),
                 column![
-                    text("Display Mode").size(12).color(t.text_secondary),
-                    rounded_dropdown(
+                    text("Display Mode").size(13).color(t.text_secondary),
+                    container(rounded_dropdown(
                         modes,
                         Some(sel.display_mode.as_str()),
                         |m| Message::SetSensorDisplayMode(m.to_string()),
                         t
-                    ),
+                    ))
+                    .width(Length::Fill),
                 ]
-                .spacing(5),
+                .spacing(6),
+                divider(t),
                 row![
-                    text("Show in OSD").size(12).color(t.text_primary),
-                    container(text("")).width(Length::Fill),
+                    column![
+                        text("Show in OSD").size(13.5).color(t.text_primary),
+                        text("Include this sensor inside your live overlay.")
+                            .size(11.5)
+                            .color(t.text_muted),
+                    ]
+                    .spacing(2)
+                    .width(Length::Fill),
                     rounded_switch(sel.in_osd, Message::ToggleSensorOsd(sel.id.clone()), t),
                 ]
+                .spacing(12)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
+                divider(t),
                 row![
-                    text("Pin readout to System Tray")
-                        .size(12)
-                        .color(t.text_primary),
-                    container(text("")).width(Length::Fill),
+                    column![
+                        text("Pin readout to System Tray")
+                            .size(13.5)
+                            .color(t.text_primary),
+                        text("Surface this value in the tray tooltip readout.")
+                            .size(11.5)
+                            .color(t.text_muted),
+                    ]
+                    .spacing(2)
+                    .width(Length::Fill),
                     rounded_switch(sel.in_tray, Message::ToggleSensorTray(sel.id.clone()), t),
                 ]
+                .spacing(12)
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
-                subtle_card(
-                    text("OSD color palette is configured in the OSD Theme strip above.")
-                        .size(11)
-                        .color(t.text_muted),
-                    t,
-                ),
+                if sel.in_osd {
+                    container(btn_secondary(
+                        "Remove from OSD",
+                        Message::ToggleSensorOsd(sel.id.clone()),
+                        t,
+                    ))
+                    .padding(Padding {
+                        top: 4.0,
+                        right: 0.0,
+                        bottom: 0.0,
+                        left: 0.0,
+                    })
+                    .into()
+                } else {
+                    Element::from(btn_primary(
+                        "+ Add to OSD",
+                        Message::ToggleSensorOsd(sel.id.clone()),
+                        t,
+                    ))
+                },
             ]
-            .spacing(12)
+            .spacing(8)
             .width(Length::Fill)
             .into()
         }
         InspectorTab::Rows => {
-            let metric_label = |id: &str| -> &'static str {
-                match id {
-                    "gpu_temp" => "Temp",
-                    "gpu_hotspot" => "Hotspot",
-                    "gpu_usage" => "Usage",
-                    "gpu_clock" => "Core Clock",
-                    "gpu_power" => "Power",
-                    "gpu_volt" => "Voltage",
-                    "gpu_fan_pct" => "Fan %",
-                    "gpu_fan_rpm" => "Fan RPM",
-                    "vram" => "VRAM Usage",
-                    "vram_clock" => "VRAM Clock",
-                    "vram_temp" => "VRAM Temp",
-                    "sys_ram" => "System RAM",
-                    "cpu_temp" => "Package Temp",
-                    "cpu_usage" => "Usage",
-                    "cpu_power" => "Power",
-                    "cpu_clock" => "Clock",
-                    "fps" => "Framerate",
-                    "frametime" => "Frametime",
-                    "fps_1low" => "1% Low",
-                    "fps_01low" => "0.1% Low",
-                    "gpu_busy" => "GPU Busy",
-                    "net_down" => "Download",
-                    "clock_time" => "Time",
-                    _ => "Metric",
-                }
-            };
             let row_items: Vec<Element<'a, Message>> = app
                 .config
                 .osd
@@ -775,7 +779,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                             },
                                             ..Default::default()
                                         }),
-                                    text(metric_label(mid)).size(11).color(if is_sel {
+                                    text(metric_label(mid)).size(11.5).color(if is_sel {
                                         t.accent_text
                                     } else {
                                         t.text_primary
@@ -784,7 +788,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                                 .spacing(6)
                                 .align_y(Alignment::Center),
                             )
-                            .padding(Padding::from([4, 9]))
+                            .padding(Padding::from([4, 10]))
                             .on_press(Message::SelectSensor(mid.clone()))
                             .style(move |_, status| button::Style {
                                 background: Some(Background::Color(if is_sel {
@@ -810,13 +814,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                         column![
                             row![
                                 icon(Icon::Grip, 13.0).color(t.text_muted),
-                                text(&g.label).size(12).font(MONO_FONT).color(t.accent_text),
+                                text(&g.label).size(13).font(MONO_FONT).color(t.accent_text),
                                 text(format!("{count}"))
-                                    .size(11)
+                                    .size(11.5)
                                     .font(MONO_FONT)
                                     .color(t.text_muted),
                                 container(text("")).width(Length::Fill),
-                                text("Div").size(10.5).color(t.text_muted),
+                                text("Div").size(11).color(t.text_muted),
                                 rounded_switch(
                                     g.divider_after,
                                     Message::ToggleOsdGroupDivider(i),
@@ -840,21 +844,21 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
             column![
                 text("Drag group headers to reorder HUD rows.")
-                    .size(11)
+                    .size(11.5)
                     .color(t.text_muted),
                 DragReorderList::new(row_items, 5.0, t, Message::ReorderOsdGroup),
             ]
-            .spacing(10)
+            .spacing(8)
             .width(Length::Fill)
             .into()
         }
         InspectorTab::Style => column![
             column![
                 row![
-                    text("Background Opacity").size(12).color(t.text_primary),
+                    text("Background Opacity").size(13.5).color(t.text_primary),
                     container(text("")).width(Length::Fill),
                     text(format!("{}%", app.config.osd.opacity_pct))
-                        .size(12)
+                        .size(12.5)
                         .font(MONO_FONT)
                         .color(t.text_secondary),
                 ],
@@ -866,13 +870,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     t
                 ),
             ]
-            .spacing(5),
+            .spacing(6),
             column![
                 row![
-                    text("Font Size").size(12).color(t.text_primary),
+                    text("Font Size").size(13.5).color(t.text_primary),
                     container(text("")).width(Length::Fill),
                     text(format!("{} px", app.config.osd.font_size))
-                        .size(12)
+                        .size(12.5)
                         .font(MONO_FONT)
                         .color(t.text_secondary),
                 ],
@@ -884,13 +888,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     t
                 ),
             ]
-            .spacing(5),
+            .spacing(6),
             column![
                 row![
-                    text("Inner Padding").size(12).color(t.text_primary),
+                    text("Inner Padding").size(13.5).color(t.text_primary),
                     container(text("")).width(Length::Fill),
                     text(format!("{} px", app.config.osd.padding_px))
-                        .size(12)
+                        .size(12.5)
                         .font(MONO_FONT)
                         .color(t.text_secondary),
                 ],
@@ -902,13 +906,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     t
                 ),
             ]
-            .spacing(5),
+            .spacing(6),
             column![
                 row![
-                    text("Corner Radius").size(12).color(t.text_primary),
+                    text("Corner Radius").size(13.5).color(t.text_primary),
                     container(text("")).width(Length::Fill),
                     text(format!("{} px", app.config.osd.border_radius_px))
-                        .size(12)
+                        .size(12.5)
                         .font(MONO_FONT)
                         .color(t.text_secondary),
                 ],
@@ -920,16 +924,17 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
                     t
                 ),
             ]
-            .spacing(5),
+            .spacing(6),
+            divider(t),
             row![
-                text("Background Fill").size(12).color(t.text_primary),
+                text("Background Fill").size(13.5).color(t.text_primary),
                 container(text("")).width(Length::Fill),
                 rounded_switch(app.config.osd.show_background, Message::ToggleOsdFill, t),
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill),
             row![
-                text("Drop Shadow").size(12).color(t.text_primary),
+                text("Drop Shadow").size(13.5).color(t.text_primary),
                 container(text("")).width(Length::Fill),
                 rounded_switch(app.config.osd.show_shadow, Message::ToggleOsdShadow, t),
             ]
@@ -946,7 +951,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             insp_tabs,
             styled_scrollable(insp_body, t).height(Length::Fill),
         ]
-        .spacing(12)
+        .spacing(14)
         .width(Length::Fill)
         .height(Length::Fill),
         t,

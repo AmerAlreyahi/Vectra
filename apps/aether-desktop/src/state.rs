@@ -49,7 +49,6 @@ pub(crate) struct AetherApp {
     pub(crate) osd_layout: OsdLayoutPreset,
     pub(crate) osd_scene: OsdScene,
     pub(crate) inspector_tab: InspectorTab,
-    pub(crate) collapsed_cats: Vec<String>,
     pub(crate) sensors: Vec<SensorEntry>,
     pub(crate) selected_sensor_id: String,
     pub(crate) sensor_filter: String,
@@ -188,7 +187,6 @@ impl AetherApp {
             osd_layout: OsdLayoutPreset::Compact,
             osd_scene: OsdScene::Dark,
             inspector_tab: InspectorTab::Sensor,
-            collapsed_cats: vec!["cpu".into(), "sys".into()],
             sensors,
             selected_sensor_id: "gpu_temp".into(),
             sensor_filter: "all".into(),
@@ -634,25 +632,6 @@ impl AetherApp {
                 self.save_config_best_effort();
             }
             Message::SetInspectorTab(tab) => self.inspector_tab = tab,
-            Message::ToggleCategoryCollapse(cat) => {
-                if let Some(idx) = self.collapsed_cats.iter().position(|c| c == &cat) {
-                    self.collapsed_cats.remove(idx);
-                } else {
-                    self.collapsed_cats.push(cat);
-                }
-            }
-            Message::ToggleCategoryAllOsd(cat) => {
-                let any_on = self.sensors.iter().any(|s| s.cat_id == cat && s.in_osd);
-                let target = !any_on;
-                for s in &mut self.sensors {
-                    if s.cat_id == cat {
-                        s.in_osd = target;
-                    }
-                }
-                sync_sensors_to_osd_groups(&self.sensors, &mut self.config.osd.groups);
-                self.sync_osd();
-                self.save_config_best_effort();
-            }
             Message::SetPollRateLabel(lbl) => {
                 let ms = match lbl.as_str() {
                     "250 ms" => 250,
@@ -665,16 +644,6 @@ impl AetherApp {
                     let _ = engine.send(EngineCmd::SetPollInterval(Duration::from_millis(ms)));
                 }
                 self.save_config_best_effort();
-            }
-            Message::ExpandAllCategories => self.collapsed_cats.clear(),
-            Message::CollapseAllCategories => {
-                self.collapsed_cats = vec![
-                    "gpu0".into(),
-                    "vram".into(),
-                    "cpu".into(),
-                    "perf".into(),
-                    "sys".into(),
-                ];
             }
             Message::SelectSensor(id) => self.selected_sensor_id = id,
             Message::ToggleSensorOsd(id) => {

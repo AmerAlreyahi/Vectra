@@ -702,11 +702,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let tools: Element<'a, Message> = match app.curve_tab {
         CurveTab::Vf => row![
-            btn_secondary(
-                "Recommended Undervolt (875 mV @ 1815 MHz)",
-                Message::ApplyRecommendedUndervolt,
-                t,
-            ),
+            btn_secondary("Undervolt (875 mV)", Message::ApplyRecommendedUndervolt, t),
             btn_secondary("-25 MHz", Message::ShiftVfCurve(-25), t),
             btn_secondary("+25 MHz", Message::ShiftVfCurve(25), t),
             btn_secondary("Flatten Ceiling", Message::FlattenFromPoint(4), t),

@@ -253,15 +253,16 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .align_y(Alignment::Center)
             .width(Length::Fill),
             column(profile_rows).spacing(6).width(Length::Fill),
+            container(text("")).height(Length::Fill),
             divider(t),
             row![
                 column![
-                    text("2D / 3D Auto-switch").size(12).color(t.text_primary),
+                    text("2D / 3D Auto-switch").size(13).color(t.text_primary),
                     text(format!(
                         "Slot {} desktop · Slot {} gaming",
                         app.config.settings.profile_2d_slot, app.config.settings.profile_3d_slot
                     ))
-                    .size(11)
+                    .size(11.5)
                     .color(t.text_muted),
                 ]
                 .spacing(2)
@@ -276,11 +277,13 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .width(Length::Fill),
         ]
         .spacing(12)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .height(Length::Fill),
         t,
     )
+    .padding(Padding::from([18, 20]))
     .width(Length::FillPortion(4))
-    .height(Length::Shrink);
+    .height(Length::Fill);
 
     let active_p = app.config.active_profile().ok();
     let core_off = active_p.map(|p| p.core_clock_offset_mhz).unwrap_or(0);
@@ -613,13 +616,14 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
             .align_y(Alignment::Center)
             .width(Length::Fill),
         ]
-        .spacing(10)
-        .width(Length::Fill),
+        .spacing(7)
+        .width(Length::Fill)
+        .height(Length::Fill),
         t,
     )
-    .padding(Padding::from([16, 18]))
+    .padding(Padding::from([14, 18]))
     .width(Length::FillPortion(8))
-    .height(Length::Shrink);
+    .height(Length::Fill);
 
     let mut root = column![header].spacing(12).width(Length::Fill);
     if ro {
@@ -664,7 +668,7 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
         .push(
             row![profiles_card, tuning_card]
                 .spacing(16)
-                .align_y(Alignment::Start)
+                .height(Length::Fixed(486.0))
                 .width(Length::Fill),
         )
         .into()
