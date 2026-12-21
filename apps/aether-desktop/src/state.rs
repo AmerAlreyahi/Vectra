@@ -793,7 +793,7 @@ impl AetherApp {
                     .spawn(move || {
                         let status = match aether_engine::updater::fetch_github_latest(
                             env!("CARGO_PKG_VERSION"),
-                            "AmerAlreyahi/Aether",
+                            "AmerAlreyahi/Vectra",
                         ) {
                             Ok(Some(m)) => format!("Update available: v{}", m.version),
                             Ok(None) => format!("Up to date (v{})", env!("CARGO_PKG_VERSION")),

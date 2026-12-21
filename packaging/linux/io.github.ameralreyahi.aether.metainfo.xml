@@ -8,8 +8,8 @@
   <description>
     <p>Aether is an open-source, single-binary GPU tuning, curve editor, hardware telemetry, and game-only HUD overlay utility built in Rust and Iced.</p>
   </description>
-  <url type="homepage">https://github.com/AmerAlreyahi/Aether</url>
-  <url type="bugtracker">https://github.com/AmerAlreyahi/Aether/issues</url>
+  <url type="homepage">https://github.com/AmerAlreyahi/Vectra</url>
+  <url type="bugtracker">https://github.com/AmerAlreyahi/Vectra/issues</url>
   <launchable type="desktop-id">aether.desktop</launchable>
   <provides>
     <binary>aether-desktop</binary>

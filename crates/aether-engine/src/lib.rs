@@ -197,7 +197,7 @@ mod tests {
 
         let json = r#"{
             "version": "0.2.0",
-            "notes_url": "https://github.com/AmerAlreyahi/Aether/releases/tag/v0.2.0",
+            "notes_url": "https://github.com/AmerAlreyahi/Vectra/releases/tag/v0.2.0",
             "assets": {
                 "windows-x64": { "url": "https://example.com/aether.exe", "sha256": "abc" }
             }

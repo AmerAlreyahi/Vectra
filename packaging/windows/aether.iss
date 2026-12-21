@@ -6,7 +6,7 @@
   #define MyAppVersion "0.1.0"
 #endif
 #define MyAppPublisher "AmerAlreyahi"
-#define MyAppURL "https://github.com/AmerAlreyahi/Aether"
+#define MyAppURL "https://github.com/AmerAlreyahi/Vectra"
 #define MyAppExeName "aether-desktop.exe"
 
 [Setup]
