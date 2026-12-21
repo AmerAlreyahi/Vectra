@@ -208,7 +208,10 @@ fn section_card<'a>(
 
 pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Message> {
     let (breadcrumb, subtitle) = match app.settings_tab {
-        SettingsTab::General => ("General", "Local diagnostic logging and factory reset."),
+        SettingsTab::General => (
+            "General",
+            "System tray behavior, local diagnostic logging, and factory reset.",
+        ),
         SettingsTab::AutoProfiles => (
             "Auto-profiles",
             "Automatic profile switching between desktop (2D) and gaming (3D) workloads.",
@@ -383,6 +386,17 @@ pub(crate) fn view<'a>(app: &'a AetherApp, t: PaletteTokens) -> Element<'a, Mess
 
     let content: Element<'a, Message> = match app.settings_tab {
         SettingsTab::General => column![
+            section_card(
+                "Window & Tray",
+                setting_toggle_row(
+                    "Close to system tray",
+                    "Hide the window to the notification area when closing. Right-click the tray icon to quit.",
+                    app.config.settings.close_to_tray,
+                    Message::ToggleCloseToTray,
+                    t,
+                ),
+                t,
+            ),
             section_card(
                 "Diagnostics",
                 setting_row(

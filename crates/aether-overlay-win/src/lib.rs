@@ -1,8 +1,10 @@
 //! Windows click-through painted layered HUD overlay (`UpdateLayeredWindow` + DIB).
 
 mod apps;
+mod shell_integration;
 
 pub use apps::{DiscoveredWinApp, discover_windows_apps, extract_exe_icon_rgba};
+pub use shell_integration::{HOTKEY_SPECS, ShellEvent, ShellIntegrationHandle, hotkey_event};
 
 use std::fmt::Write as _;
 use std::sync::Arc;

@@ -72,6 +72,13 @@ enum Command {
         #[arg(long)]
         once: bool,
     },
+    /// Sign a release `latest.json` manifest using an Ed25519 32-byte hex seed from an env var.
+    SignManifest {
+        #[arg(long)]
+        manifest: PathBuf,
+        #[arg(long, default_value = "AETHER_SIGNING_KEY")]
+        key_env: String,
+    },
 }
 
 struct AutoFanGuard<B: GpuBackend> {
@@ -141,6 +148,7 @@ fn main() {
         Command::Soak { mock } => run_soak(mock),
         Command::OverlayTest => run_overlay_test(),
         Command::Daemon { socket, once } => run_daemon(socket, once),
+        Command::SignManifest { manifest, key_env } => run_sign_manifest(manifest, &key_env),
     };
     if let Err(err) = result {
         eprintln!("error: {err}");
@@ -451,5 +459,20 @@ fn run_soak(mock: bool) -> Result<(), String> {
     println!(
         "SOAK PASSED: clamping verified, restore_auto_fans() invoked {restores}x after panic, watchdog tripped & cleared."
     );
+    Ok(())
+}
+
+fn run_sign_manifest(manifest_path: PathBuf, key_env: &str) -> Result<(), String> {
+    let seed = std::env::var(key_env)
+        .map_err(|_| format!("environment variable `{key_env}` is not set"))?;
+    let raw = std::fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("failed to read {}: {e}", manifest_path.display()))?;
+    let signed = aether_engine::updater::sign_manifest_json(&raw, &seed)?;
+    let tmp = manifest_path.with_extension("json.tmp");
+    std::fs::write(&tmp, format!("{signed}\n"))
+        .map_err(|e| format!("failed to write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &manifest_path)
+        .map_err(|e| format!("failed to replace {}: {e}", manifest_path.display()))?;
+    println!("Signed {}", manifest_path.display());
     Ok(())
 }

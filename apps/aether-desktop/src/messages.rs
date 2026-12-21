@@ -165,6 +165,7 @@ pub(crate) enum Message {
     AddCustomProgram,
     // Settings view
     SetSettingsTab(SettingsTab),
+    ToggleCloseToTray,
     ToggleDirectComposition,
     ToggleHideOsdInShots,
     ToggleVoltageUnlock,

@@ -107,8 +107,8 @@ jobs:
       - name: Package .deb, .rpm, .tar.gz
         run: |
           mkdir -p dist stage
-          cargo deb -p aether-desktop --no-build -o "dist/aether_${VERSION}_amd64.deb" || true
-          cargo generate-rpm -p apps/aether-desktop -o dist/ || true
+          cargo deb -p aether-desktop --no-build -o "dist/aether_${VERSION}_amd64.deb"
+          cargo generate-rpm -p apps/aether-desktop -o dist/
           cp target/release/aether-desktop target/release/aether-cli \
              packaging/linux/aether.desktop \
              packaging/linux/io.github.ameralreyahi.aether.metainfo.xml \
@@ -119,10 +119,13 @@ jobs:
           sed -i "s/^pkgver=.*/pkgver=${VERSION}/" "dist/PKGBUILD"
       - name: Package .AppImage
         run: |
-          mkdir -p AppDir/usr/bin AppDir/usr/share/applications
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
           cp target/release/aether-desktop target/release/aether-cli AppDir/usr/bin/
           cp packaging/linux/aether.desktop AppDir/usr/share/applications/
           cp packaging/linux/aether.desktop AppDir/
+          cp assets/icons/aether.png AppDir/usr/share/icons/hicolor/256x256/apps/aether.png
+          cp assets/icons/aether.png AppDir/aether.png
+          ln -sf aether.png AppDir/.DirIcon
           cat > AppDir/AppRun <<'EOF'
           #!/bin/sh
           HERE="$(dirname "$(readlink -f "$0")")"
@@ -205,15 +208,35 @@ jobs:
           }
           (rel / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n")
           PY
+      - name: Sign latest.json with Ed25519 (when AETHER_SIGNING_KEY secret is set)
+        env:
+          AETHER_SIGNING_KEY: ${{ secrets.AETHER_SIGNING_KEY }}
+        run: |
+          if [ -z "${AETHER_SIGNING_KEY:-}" ]; then
+            echo "AETHER_SIGNING_KEY secret not set; skipping manifest signature."
+            exit 0
+          fi
+          tar -xzf artifacts/dist-linux/aether-*-x86_64-unknown-linux-gnu.tar.gz -C /tmp aether-cli
+          chmod +x /tmp/aether-cli
+          /tmp/aether-cli sign-manifest --manifest release/latest.json --key-env AETHER_SIGNING_KEY
+          rm -f /tmp/aether-cli
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           draft: true
           generate_release_notes: true
           files: release/*
-      - name: Update WinGet manifest (when WINGET_TOKEN secret is set)
-        if: env.WINGET_TOKEN != '' && !contains(github.ref_name, '-')
+      - name: Check WinGet token availability
+        id: winget_check
         env:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -n "${WINGET_TOKEN:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Update WinGet manifest (when WINGET_TOKEN secret is set)
+        if: steps.winget_check.outputs.enabled == 'true' && !contains(github.ref_name, '-')
         uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
           identifier: AmerAlreyahi.Aether

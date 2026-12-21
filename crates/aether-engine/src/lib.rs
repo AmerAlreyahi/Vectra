@@ -7,6 +7,7 @@ pub mod frametime;
 pub mod ipc;
 pub mod profiles;
 pub mod runtime;
+pub mod shell_bridge;
 #[cfg(not(feature = "ms_store"))]
 pub mod updater;
 pub mod watchdog;
@@ -23,6 +24,7 @@ pub use frametime::FrametimeTracker;
 pub use ipc::{IpcRequest, IpcResponse};
 pub use profiles::ProfileStore;
 pub use runtime::{EngineBackendMode, EngineCmd, EngineEvent, EngineHandle};
+pub use shell_bridge::{ShellBridge, ShellEvent};
 pub use watchdog::{OcWatchdog, WatchdogState};
 
 #[cfg(test)]

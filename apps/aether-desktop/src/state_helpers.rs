@@ -289,6 +289,68 @@ pub(crate) fn build_github_issue_url(
     )
 }
 
+impl crate::state::AetherApp {
+    /// Apply a tray/hotkey event and report whether the shell should unhide or quit the window.
+    pub(crate) fn apply_shell_event(
+        &mut self,
+        ev: aether_engine::ShellEvent,
+    ) -> Option<aether_engine::ShellEvent> {
+        use aether_engine::ShellEvent;
+        match ev {
+            ShellEvent::ShowWindow => Some(ShellEvent::ShowWindow),
+            ShellEvent::Quit => Some(ShellEvent::Quit),
+            ShellEvent::ToggleOsd => {
+                self.config.osd.enabled = !self.config.osd.enabled;
+                self.sync_osd();
+                self.save_config_best_effort();
+                self.status_toast = Some(if self.config.osd.enabled {
+                    "OSD enabled".into()
+                } else {
+                    "OSD paused".into()
+                });
+                None
+            }
+            ShellEvent::CycleProfile => {
+                let next = (self.config.active_profile_slot % 5) + 1;
+                self.config.active_profile_slot = next;
+                self.save_config_best_effort();
+                self.status_toast = Some(format!("Switched to Slot {next}"));
+                None
+            }
+            ShellEvent::ToggleBenchmark => {
+                self.benchmark_active = !self.benchmark_active;
+                self.status_toast = Some(if self.benchmark_active {
+                    "Benchmark recording started".into()
+                } else {
+                    "Benchmark recording stopped".into()
+                });
+                None
+            }
+            ShellEvent::CaptureScreenshot => {
+                self.status_toast = Some("Screenshot shortcut triggered".into());
+                None
+            }
+        }
+    }
+
+    /// Drain all queued tray/hotkey events, returning the highest-priority window action if any.
+    pub(crate) fn drain_shell_events(&mut self) -> Option<aether_engine::ShellEvent> {
+        let mut pending = Vec::new();
+        if let Some(bridge) = &self.shell_bridge {
+            while let Some(ev) = bridge.try_recv() {
+                pending.push(ev);
+            }
+        }
+        let mut action = None;
+        for ev in pending {
+            if let Some(act) = self.apply_shell_event(ev) {
+                action = Some(act);
+            }
+        }
+        action
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

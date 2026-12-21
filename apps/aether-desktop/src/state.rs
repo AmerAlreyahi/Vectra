@@ -8,8 +8,8 @@ use aether_core::{
     ProgramRule, TelemetrySnapshot, VfCurve,
 };
 use aether_engine::{
-    EngineBackendMode, EngineCmd, EngineEvent, EngineHandle, ProfileStore, discover_system_apps,
-    extract_app_icon,
+    EngineBackendMode, EngineCmd, EngineEvent, EngineHandle, ProfileStore, ShellBridge,
+    discover_system_apps, extract_app_icon,
 };
 use aether_ui_kit::{MatteThemeKind, move_item};
 use iced::widget::image;
@@ -29,6 +29,8 @@ pub(crate) struct AetherApp {
     pub(crate) config: AetherConfig,
     pub(crate) store: ProfileStore,
     pub(crate) engine: Option<EngineHandle>,
+    pub(crate) shell_bridge: Option<ShellBridge>,
+    pub(crate) benchmark_active: bool,
     pub(crate) snapshot: TelemetrySnapshot,
     pub(crate) last_snapshot_ptr: usize,
     pub(crate) active_view: ViewId,
@@ -166,10 +168,17 @@ impl AetherApp {
         let mut sensors = default_sensors();
         apply_osd_groups_to_sensors(&config.osd.groups, &mut sensors);
 
+        let shell_bridge = if mock_mode {
+            None
+        } else {
+            ShellBridge::start().ok()
+        };
         let mut app = Self {
             config,
             store,
             engine,
+            shell_bridge,
+            benchmark_active: false,
             snapshot,
             last_snapshot_ptr: 0,
             active_view: initial_view,
@@ -254,7 +263,7 @@ impl AetherApp {
         gpu_source_label_for(self.gpu_name())
     }
 
-    fn save_config_best_effort(&self) {
+    pub(crate) fn save_config_best_effort(&self) {
         let _ = self.store.save_atomic(&self.config);
     }
 
@@ -293,7 +302,7 @@ impl AetherApp {
         )
     }
 
-    fn sync_osd(&self) {
+    pub(crate) fn sync_osd(&self) {
         if let Some(engine) = &self.engine {
             let _ = engine.send(EngineCmd::UpdateOsdConfig(self.config.osd.clone()));
         }
@@ -806,6 +815,10 @@ impl AetherApp {
             Message::SetSettingsTab(tab) => {
                 self.settings_tab = tab;
                 self.active_view = ViewId::Settings;
+            }
+            Message::ToggleCloseToTray => {
+                self.config.settings.close_to_tray = !self.config.settings.close_to_tray;
+                self.save_config_best_effort();
             }
             Message::ToggleDirectComposition => {
                 self.config.settings.direct_composition = !self.config.settings.direct_composition;

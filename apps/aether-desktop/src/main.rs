@@ -188,7 +188,34 @@ fn update(app: &mut AetherApp, msg: Message) -> Task<Message> {
         Message::WindowDragResize(dir) => {
             iced::window::latest().and_then(move |id| iced::window::drag_resize(id, dir))
         }
-        Message::WindowClose => iced::window::latest().and_then(iced::window::close),
+        Message::WindowClose => {
+            if app.config.settings.close_to_tray
+                && app
+                    .shell_bridge
+                    .as_ref()
+                    .is_some_and(aether_engine::ShellBridge::tray_active)
+            {
+                iced::window::latest()
+                    .and_then(|id| iced::window::set_mode(id, iced::window::Mode::Hidden))
+            } else {
+                iced::window::latest().and_then(iced::window::close)
+            }
+        }
+        Message::Tick => {
+            app.update(Message::Tick);
+            match app.drain_shell_events() {
+                Some(aether_engine::ShellEvent::ShowWindow) => {
+                    iced::window::latest().and_then(|id| {
+                        Task::batch([
+                            iced::window::set_mode(id, iced::window::Mode::Windowed),
+                            iced::window::gain_focus(id),
+                        ])
+                    })
+                }
+                Some(aether_engine::ShellEvent::Quit) => iced::exit(),
+                _ => Task::none(),
+            }
+        }
         Message::OpenExternalUrl(url) => {
             app.open_url(&url);
             Task::none()
@@ -295,5 +322,37 @@ mod tests {
     fn embedded_app_icon_is_valid_rgba() {
         assert_eq!(APP_ICON_RGBA.len(), 64 * 64 * 4);
         assert!(iced::window::icon::from_rgba(APP_ICON_RGBA.to_vec(), 64, 64).is_ok());
+    }
+
+    #[test]
+    fn shell_events_toggle_osd_cycle_profiles_and_request_window_actions() {
+        let mut app = AetherApp::new(true);
+        let was_osd = app.config.osd.enabled;
+        assert_eq!(
+            app.apply_shell_event(aether_engine::ShellEvent::ToggleOsd),
+            None
+        );
+        assert_eq!(app.config.osd.enabled, !was_osd);
+
+        app.config.active_profile_slot = 5;
+        assert_eq!(
+            app.apply_shell_event(aether_engine::ShellEvent::CycleProfile),
+            None
+        );
+        assert_eq!(app.config.active_profile_slot, 1);
+
+        assert_eq!(
+            app.apply_shell_event(aether_engine::ShellEvent::ToggleBenchmark),
+            None
+        );
+        assert!(app.benchmark_active);
+        assert_eq!(
+            app.apply_shell_event(aether_engine::ShellEvent::ShowWindow),
+            Some(aether_engine::ShellEvent::ShowWindow)
+        );
+        assert_eq!(
+            app.apply_shell_event(aether_engine::ShellEvent::Quit),
+            Some(aether_engine::ShellEvent::Quit)
+        );
     }
 }
